@@ -1,16 +1,21 @@
 <?php
-include '../db.php';
+define('ADMIN_ONLY', true);
+require_once __DIR__ . '/../db.php';
 
 $message = '';
 $msg_type = 'success';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_book'])) {
-    $title = trim($_POST['title']);
-    $author = trim($_POST['author']);
-    $publication_year = (int)$_POST['publication_year'];
-    $genre = trim($_POST['genre']);
-    $isbn = trim($_POST['isbn']);
-    $available_copies = (int)$_POST['available_copies'];
+    $title = field('title');
+    $author = field('author');
+    $publication_year = int_field('publication_year', 0, (int)date('Y') + 1);
+    $genre = field('genre', 100);
+    $isbn = field('isbn', 20);
+    $available_copies = int_field('available_copies', 0, 100000);
 
     $stmt = $conn->prepare("INSERT INTO Books (Title, Author, PublicationYear, Genre, ISBN, AvailableCopies) VALUES (?, ?, ?, ?, ?, ?)");
     if ($stmt) {
@@ -18,22 +23,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_book'])) {
         if ($stmt->execute()) {
             $message = "New book added successfully.";
         } else {
-            $message = "Error adding book: " . $stmt->error;
+            $message = 'The book could not be added.';
             $msg_type = 'danger';
         }
         $stmt->close();
     }
 }
 
-if (isset($_GET['delete'])) {
-    $bookID = (int)$_GET['delete'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete'])) {
+    $bookID = int_field('delete', 1);
     $stmt = $conn->prepare("DELETE FROM Books WHERE BookID = ?");
     if ($stmt) {
         $stmt->bind_param("i", $bookID);
-        if ($stmt->execute()) {
+        try {
+            $stmt->execute();
             $message = "Book deleted successfully.";
-        } else {
-            $message = "Error deleting book: " . $stmt->error;
+        } catch (mysqli_sql_exception $e) {
+            $message = 'This book still has borrowings on record, so it cannot be deleted.';
             $msg_type = 'danger';
         }
         $stmt->close();
@@ -47,25 +53,28 @@ $result = $conn->query("SELECT * FROM Books ORDER BY BookID DESC");
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
     <title>Manage Books | Library Portal</title>
     <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
     <header class="app-header">
-        <h1>📚 Manage Book Catalog</h1>
+        <h1>Book catalogue</h1>
         <nav>
-            <a href="index.php" class="btn btn-secondary">← Admin Dashboard</a>
+            <a href="index.php" class="btn btn-secondary">Dashboard</a>
+            <form method="POST" action="logout.php" style="display:inline"><?= csrf_field() ?><button class="btn btn-secondary" type="submit">Sign out</button></form>
         </nav>
     </header>
 
     <main class="container">
         <?php if ($message): ?>
-            <div class="alert alert-<?= $msg_type ?>"><?= htmlspecialchars($message) ?></div>
+            <div class="alert alert-<?= h($msg_type) ?>"><?= htmlspecialchars($message) ?></div>
         <?php endif; ?>
 
         <div class="card">
             <h2>Add New Book</h2>
             <form method="POST" action="" class="form-grid">
+                <?= csrf_field() ?>
                 <div class="form-group">
                     <label>Title</label>
                     <input type="text" name="title" class="form-control" required placeholder="e.g. To Kill a Mockingbird">
@@ -122,7 +131,10 @@ $result = $conn->query("SELECT * FROM Books ORDER BY BookID DESC");
                                 <td><?= (int)$row['AvailableCopies'] ?></td>
                                 <td>
                                     <a href="edit_book.php?id=<?= (int)$row['BookID'] ?>" class="btn btn-sm btn-primary">Edit</a>
-                                    <a href="manage_books.php?delete=<?= (int)$row['BookID'] ?>" class="btn btn-sm btn-danger" onclick="return confirm('Are you sure you want to delete this book?')">Delete</a>
+                                    <form method="POST" action="" style="display:inline" onsubmit="return confirm('Delete this book?')">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" name="delete" value="<?= (int)$row['BookID'] ?>" class="btn btn-sm btn-danger">Delete</button>
+                                    </form>
                                 </td>
                             </tr>
                         <?php endwhile; ?>

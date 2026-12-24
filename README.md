@@ -28,12 +28,18 @@ Open [`index.html`](index.html) directly in any modern web browser.
    ```sql
    mysql -u root -p < "db of library.sql"
    ```
-2. Configure credentials in `db.php`.
-3. Serve admin portal via PHP built-in server or Apache/Nginx:
+2. Create a database user with rights on `library_system` only (not `root`).
+3. Set the connection and the admin password hash as environment variables. Nothing secret lives in the code:
+   ```bash
+   export DB_HOST=localhost DB_USER=library_app DB_PASS='a-long-password' DB_NAME=library_system
+   export ADMIN_PASSWORD_HASH="$(php -r "echo password_hash('your-admin-password', PASSWORD_DEFAULT);")"
+   ```
+   The admin pages stay locked until `ADMIN_PASSWORD_HASH` is set.
+4. Serve the app with the PHP built-in server (for local use) or Apache/Nginx behind HTTPS:
    ```bash
    php -S localhost:8000
    ```
-4. Access admin dashboard at `http://localhost:8000/admin/index.php`.
+5. Sign in at `http://localhost:8000/admin/login.php`.
 
 ---
 

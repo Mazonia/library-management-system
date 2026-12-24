@@ -1,60 +1,59 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Book</title>
-    <link rel="stylesheet" href="../css/style.css">
-</head>
-<body>
-    <header>
-        <h1>Edit Book</h1>
-        <nav>
-            <ul>
-                <li><a href="manage_books.php">Back to Manage Books</a></li>
-            </ul>
-        </nav>
-    </header>
-    <main>
-        <?php
-        include '../db.php';
+<?php
+define('ADMIN_ONLY', true);
+require_once __DIR__ . '/../db.php';
 
-        $bookID = $_GET['id'];
-        $sql = "SELECT * FROM Books WHERE BookID = $bookID";
-        $result = $conn->query($sql);
-        $book = $result->fetch_assoc();
-        ?>
+$message = '';
+$msgType = 'success';
+$bookID = filter_var($_GET['id'] ?? ($_POST['book_id'] ?? null), FILTER_VALIDATE_INT) ?: 0;
 
-        <form method="POST" action="">
-            <input type="hidden" name="book_id" value="<?php echo $book['BookID']; ?>">
-            <input type="text" name="title" value="<?php echo $book['Title']; ?>" required>
-            <input type="text" name="author" value="<?php echo $book['Author']; ?>" required>
-            <input type="number" name="publication_year" value="<?php echo $book['PublicationYear']; ?>" required>
-            <input type="text" name="genre" value="<?php echo $book['Genre']; ?>">
-            <input type="text" name="isbn" value="<?php echo $book['ISBN']; ?>" required>
-            <input type="number" name="available_copies" value="<?php echo $book['AvailableCopies']; ?>" required>
-            <button type="submit" name="edit_book">Update Book</button>
-        </form>
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $title = field('title');
+    $author = field('author');
+    $year = int_field('publication_year', 0, (int)date('Y') + 1);
+    $genre = field('genre', 100);
+    $isbn = field('isbn', 20);
+    $copies = int_field('available_copies', 0, 100000);
+    if ($title === '' || $author === '' || $isbn === '') {
+        $message = 'Title, author and ISBN are required.';
+        $msgType = 'danger';
+    } else {
+        $stmt = $conn->prepare('UPDATE Books SET Title = ?, Author = ?, PublicationYear = ?, Genre = ?, ISBN = ?, AvailableCopies = ? WHERE BookID = ?');
+        $stmt->bind_param('ssissii', $title, $author, $year, $genre, $isbn, $copies, $bookID);
+        $stmt->execute();
+        $message = 'Book updated.';
+    }
+}
 
-        <?php
-        if (isset($_POST['edit_book'])) {
-            $title = $_POST['title'];
-            $author = $_POST['author'];
-            $publication_year = $_POST['publication_year'];
-            $genre = $_POST['genre'];
-            $isbn = $_POST['isbn'];
-            $available_copies = $_POST['available_copies'];
-            $bookID = $_POST['book_id'];
-
-            $sql = "UPDATE Books SET Title='$title', Author='$author', PublicationYear=$publication_year, Genre='$genre', ISBN='$isbn', AvailableCopies=$available_copies WHERE BookID=$bookID";
-            if ($conn->query($sql) === TRUE) {
-                echo "Book updated successfully.";
-            } else {
-                echo "Error: " . $sql . "<br>" . $conn->error;
-            }
-        }
-        $conn->close();
-        ?>
+$stmt = $conn->prepare('SELECT * FROM Books WHERE BookID = ?');
+$stmt->bind_param('i', $bookID);
+$stmt->execute();
+$book = $stmt->get_result()->fetch_assoc();
+if (!$book) {
+    http_response_code(404);
+}
+$pageTitle = 'Edit book';
+include __DIR__ . '/_header.php';
+?>
+    <main class="container">
+        <?php if ($message): ?><div class="alert alert-<?= h($msgType) ?>"><?= h($message) ?></div><?php endif; ?>
+        <?php if (!$book): ?>
+            <div class="card"><p>No book with that ID. <a href="manage_books.php">Back to the catalogue</a></p></div>
+        <?php else: ?>
+        <div class="card">
+            <form method="POST" action="edit_book.php?id=<?= (int)$book['BookID'] ?>" class="form-grid">
+                <?= csrf_field() ?>
+                <input type="hidden" name="book_id" value="<?= (int)$book['BookID'] ?>">
+                <div class="form-group"><label>Title</label><input type="text" name="title" class="form-control" maxlength="255" value="<?= h($book['Title']) ?>" required></div>
+                <div class="form-group"><label>Author</label><input type="text" name="author" class="form-control" maxlength="255" value="<?= h($book['Author']) ?>" required></div>
+                <div class="form-group"><label>Publication year</label><input type="number" name="publication_year" class="form-control" value="<?= (int)$book['PublicationYear'] ?>" required></div>
+                <div class="form-group"><label>Genre</label><input type="text" name="genre" class="form-control" maxlength="100" value="<?= h($book['Genre']) ?>"></div>
+                <div class="form-group"><label>ISBN</label><input type="text" name="isbn" class="form-control" maxlength="20" value="<?= h($book['ISBN']) ?>" required></div>
+                <div class="form-group"><label>Available copies</label><input type="number" name="available_copies" class="form-control" min="0" value="<?= (int)$book['AvailableCopies'] ?>" required></div>
+                <button type="submit" class="btn btn-primary" style="grid-column: 1 / -1;">Save changes</button>
+            </form>
+        </div>
+        <?php endif; ?>
     </main>
 </body>
 </html>

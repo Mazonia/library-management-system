@@ -1,24 +1,18 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin - Library System</title>
-    <link rel="stylesheet" href="../css/style.css">
-</head>
-<body>
-    <header>
-        <h1>Library System - Admin</h1>
-        <nav>
-            <ul>
-                <li><a href="manage_books.php">Manage Books</a></li>
-                <li><a href="manage_members.php">Manage Members</a></li>
-                <li><a href="manage_borrowings.php">Manage Borrowings</a></li>
-            </ul>
-        </nav>
-    </header>
-    <main>
-        <h2>Admin Dashboard</h2>
+<?php
+define('ADMIN_ONLY', true);
+require_once __DIR__ . '/../db.php';
+$counts = [];
+foreach (['Books', 'Members', 'Borrowings'] as $t) {
+    $counts[$t] = (int)$conn->query("SELECT COUNT(*) FROM `$t`")->fetch_row()[0];
+}
+$pageTitle = 'Admin dashboard';
+include __DIR__ . '/_header.php';
+?>
+    <main class="container">
+        <div class="card">
+            <h2>Overview</h2>
+            <p><?= $counts['Books'] ?> books · <?= $counts['Members'] ?> members · <?= $counts['Borrowings'] ?> borrowings on record</p>
+        </div>
     </main>
 </body>
 </html>

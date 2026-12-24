@@ -1,59 +1,61 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Member</title>
-    <link rel="stylesheet" href="../css/style.css">
-</head>
-<body>
-    <header>
-        <h1>Edit Member</h1>
-        <nav>
-            <ul>
-                <li><a href="manage_members.php">Back to Manage Members</a></li>
-            </ul>
-        </nav>
-    </header>
-    <main>
-        <?php
-        include '../db.php';
+<?php
+define('ADMIN_ONLY', true);
+require_once __DIR__ . '/../db.php';
 
-        $memberID = $_GET['id'];
-        $sql = "SELECT * FROM Members WHERE MemberID = $memberID";
-        $result = $conn->query($sql);
-        $member = $result->fetch_assoc();
-        ?>
+$message = '';
+$msgType = 'success';
+$memberID = filter_var($_GET['id'] ?? ($_POST['member_id'] ?? null), FILTER_VALIDATE_INT) ?: 0;
 
-        <form method="POST" action="">
-            <input type="hidden" name="member_id" value="<?php echo $member['MemberID']; ?>">
-            <input type="text" name="name" value="<?php echo $member['Name']; ?>" required>
-            <input type="text" name="grade_class" value="<?php echo $member['GradeClass']; ?>">
-            <input type="text" name="contact_info" value="<?php echo $member['ContactInfo']; ?>" required>
-            <select name="member_type">
-                <option value="Student" <?php echo ($member['MemberType'] == 'Student') ? 'selected' : ''; ?>>Student</option>
-                <option value="Staff" <?php echo ($member['MemberType'] == 'Staff') ? 'selected' : ''; ?>>Staff</option>
-            </select>
-            <button type="submit" name="edit_member">Update Member</button>
-        </form>
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $name = field('name');
+    $grade = field('grade_class', 50);
+    $contact = field('contact_info');
+    $type = member_type(field('member_type', 10));
+    if ($name === '' || $contact === '') {
+        $message = 'Name and contact details are required.';
+        $msgType = 'danger';
+    } else {
+        $stmt = $conn->prepare('UPDATE Members SET Name = ?, GradeClass = ?, ContactInfo = ?, MemberType = ? WHERE MemberID = ?');
+        $stmt->bind_param('ssssi', $name, $grade, $contact, $type, $memberID);
+        $stmt->execute();
+        $message = 'Member updated.';
+    }
+}
 
-        <?php
-        if (isset($_POST['edit_member'])) {
-            $name = $_POST['name'];
-            $grade_class = $_POST['grade_class'];
-            $contact_info = $_POST['contact_info'];
-            $member_type = $_POST['member_type'];
-            $memberID = $_POST['member_id'];
-
-            $sql = "UPDATE Members SET Name='$name', GradeClass='$grade_class', ContactInfo='$contact_info', MemberType='$member_type' WHERE MemberID=$memberID";
-            if ($conn->query($sql) === TRUE) {
-                echo "Member updated successfully.";
-            } else {
-                echo "Error: " . $sql . "<br>" . $conn->error;
-            }
-        }
-        $conn->close();
-        ?>
+$stmt = $conn->prepare('SELECT * FROM Members WHERE MemberID = ?');
+$stmt->bind_param('i', $memberID);
+$stmt->execute();
+$member = $stmt->get_result()->fetch_assoc();
+if (!$member) {
+    http_response_code(404);
+}
+$pageTitle = 'Edit member';
+include __DIR__ . '/_header.php';
+?>
+    <main class="container">
+        <?php if ($message): ?><div class="alert alert-<?= h($msgType) ?>"><?= h($message) ?></div><?php endif; ?>
+        <?php if (!$member): ?>
+            <div class="card"><p>No member with that ID. <a href="manage_members.php">Back to members</a></p></div>
+        <?php else: ?>
+        <div class="card">
+            <form method="POST" action="edit_member.php?id=<?= (int)$member['MemberID'] ?>" class="form-grid">
+                <?= csrf_field() ?>
+                <input type="hidden" name="member_id" value="<?= (int)$member['MemberID'] ?>">
+                <div class="form-group"><label>Name</label><input type="text" name="name" class="form-control" maxlength="255" value="<?= h($member['Name']) ?>" required></div>
+                <div class="form-group"><label>Grade or class</label><input type="text" name="grade_class" class="form-control" maxlength="50" value="<?= h($member['GradeClass']) ?>"></div>
+                <div class="form-group"><label>Contact details</label><input type="text" name="contact_info" class="form-control" maxlength="255" value="<?= h($member['ContactInfo']) ?>" required></div>
+                <div class="form-group"><label>Member type</label>
+                    <select name="member_type" class="form-control">
+                        <?php foreach (['Student', 'Staff'] as $t): ?>
+                            <option value="<?= $t ?>"<?= $member['MemberType'] === $t ? ' selected' : '' ?>><?= $t ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary" style="grid-column: 1 / -1;">Save changes</button>
+            </form>
+        </div>
+        <?php endif; ?>
     </main>
 </body>
 </html>
