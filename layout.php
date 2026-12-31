@@ -8,7 +8,7 @@ if (!function_exists('h')) {
 function page_top(string $title, string $current = ''): void
 {
     $desk = is_admin()
-        ? ['manage_borrowings.php' => 'Loans', 'manage_books.php' => 'Books', 'manage_members.php' => 'Members']
+        ? ['manage_borrowings.php' => 'Loans', 'manage_books.php' => 'Books', 'manage_members.php' => 'Members', 'reports.php' => 'Report']
         : [];
     ?>
 <!DOCTYPE html>
@@ -58,6 +58,16 @@ function page_head(string $title, string $sub = '', string $error = ''): void
 function page_end(): void
 {
     echo "</main>\n</body>\n</html>\n";
+}
+
+/** The front cover, fetched by the visitor's browser from Open Library. It is left out when there is none. */
+function cover(string $isbn): string
+{
+    static $known = null;
+    $known ??= require __DIR__ . '/covers.php';
+    $isbn = preg_replace('/[^0-9X]/', '', $isbn) ?? '';
+    $path = isset($known[$isbn]) ? 'id/' . $known[$isbn] : 'isbn/' . $isbn;
+    return '<span class="cover">' . ($isbn === '' ? '' : '<img src="https://covers.openlibrary.org/b/' . $path . '-M.jpg?default=false" alt="" width="44" height="66" loading="lazy" decoding="async">') . '</span>';
 }
 
 /** One labelled input. $attrs are written by the code, never by a visitor. */

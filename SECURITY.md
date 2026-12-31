@@ -7,7 +7,7 @@
 - Every form that changes data carries a per-session CSRF token. Changes are POST requests, never links.
 - Session cookies are HttpOnly and SameSite=Strict, and Secure over HTTPS. A desk session ends after 30 minutes without activity.
 - Lending, returning and renewing run in a transaction that locks the book, so two desks cannot lend the last copy twice.
-- The Content-Security-Policy allows only the app's own files, with no inline script or style. Over HTTPS the app also sends HSTS.
+- The Content-Security-Policy allows only the app's own files, plus pictures of book covers from Open Library (covers.openlibrary.org and archive.org), with no inline script or style. Over HTTPS the app also sends HSTS.
 - Credentials come from environment variables. Error messages shown to visitors do not include database details.
 
 ## What the operator still needs to do
@@ -19,7 +19,7 @@
 - The desk has one shared password, so the log shows an address and not a person.
 
 ## The browser demo
-The GitHub Pages site runs only the static demo. It has no accounts and sends nothing to a server; changes stay in the visitor's browser. Pages cannot run PHP and shows the `.php` files as plain text, which is the same code as this repository.
+The GitHub Pages site runs only the static demo. It has no accounts, and changes stay in the visitor's browser. The one thing it asks another service for is pictures of covers: the browser fetches them from Open Library, which therefore sees the visitor's address and the covers requested. No referrer is sent. Pages cannot run PHP and shows the `.php` files as plain text, which is the same code as this repository.
 
 ## Reporting
 Report vulnerabilities privately through GitHub's "Report a vulnerability" button on this repository.

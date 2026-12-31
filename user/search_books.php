@@ -12,7 +12,7 @@ if ($subject !== '') {
     $where .= ' AND k.Genre = ?';
     $args[] = $subject;
 }
-$books = rows($conn, "SELECT k.Title, k.Author, k.Genre, k.PublicationYear, k.AvailableCopies,
+$books = rows($conn, "SELECT k.Title, k.ISBN, k.Author, k.Genre, k.PublicationYear, k.AvailableCopies,
         (SELECT COUNT(*) FROM Reservations r WHERE r.BookID = k.BookID) AS Waiting,
         (SELECT MIN(b.DueDate) FROM Borrowings b WHERE b.BookID = k.BookID AND b.ReturnDate IS NULL) AS NextDue
    FROM Books k WHERE $where ORDER BY k.Title LIMIT 200", $args);
@@ -45,11 +45,11 @@ page_head('Catalogue', $n === 200 ? 'The first 200 titles. Search to find the re
     <?php endforeach; ?>
 </nav>
 <?php if ($books): ?>
-<table class="stack">
-    <thead><tr><th scope="col">Title</th><th scope="col">Author</th><th scope="col">Subject</th><th scope="col" class="num">Published</th><th scope="col">Copies</th></tr></thead>
+<table class="stack books">
+    <thead><tr><th scope="col" class="pic"><span class="sr">Cover</span></th><th scope="col">Title</th><th scope="col">Author</th><th scope="col">Subject</th><th scope="col" class="num">Published</th><th scope="col">Copies</th></tr></thead>
     <tbody>
     <?php foreach ($books as $b): [$text, $class] = copies($b); ?>
-        <tr><th scope="row"><?= h($b['Title']) ?></th><td><?= h($b['Author']) ?></td><td class="wide"><?= h($b['Genre']) ?></td><td class="num wide"><?= (int)$b['PublicationYear'] ?></td><td class="<?= $class ?>"><?= h($text) ?></td></tr>
+        <tr><td class="pic"><?= cover($b['ISBN']) ?></td><th scope="row"><?= h($b['Title']) ?></th><td><?= h($b['Author']) ?></td><td class="wide"><?= h($b['Genre']) ?></td><td class="num wide"><?= (int)$b['PublicationYear'] ?></td><td class="<?= $class ?>"><?= h($text) ?></td></tr>
     <?php endforeach; ?>
     </tbody>
 </table>

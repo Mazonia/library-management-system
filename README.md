@@ -11,9 +11,11 @@ A library management system in PHP and MySQL, with a browser demo where the cata
 The demo needs no server. It holds 74 real titles and keeps your changes in your own browser.
 
 - The books stand in class order. A spine is as thick as the book's page count makes it, and every copy has its own.
-- Choose a book to take it off the shelf and open it at the date slip. Borrowing stamps the due date, and a dated card stays in the gap.
-- "My loans" shows what you have out, with renewals, returns and reservations.
-- The desk is the librarian's side: loans and late fees, books, and members.
+- The books carry their real covers, and the spines take their colours from them. Four books that are in stand face out on top of the case.
+- Choose a book to see its front cover, a line on what it is about and a portrait of its author. Open it to reach the date slip. Borrowing stamps the due date, and a dated card stays in the gap.
+- "My loans" shows what you have out, with renewals, returns and reservations, and what you borrowed before.
+- The desk is the librarian's side: loans and late fees, books, members, and a report of what has been borrowed.
+- The clock on the wall shows your local time. When nothing moves, the picture is refined for a second or two, so shadows turn soft and edges clean.
 - Every title is also in a plain list, which works with a keyboard, a screen reader or scripts switched off.
 
 ![An open book with a newly stamped due date](.github/readme/date-slip.webp)
@@ -24,6 +26,7 @@ The demo needs no server. It holds 74 real titles and keeps your changes in your
 
 - A public catalogue with search and subjects. It shows which copies are in and when the next one is due.
 - A desk behind a password: lend by member number and ISBN (a barcode scanner works), bring back, renew, reserve.
+- A report for the last twelve months: the most borrowed books, loans by subject and titles nobody took.
 - Add, edit and remove books and members. ISBN check digits are verified.
 - A small JSON API (`api/books.php`) to search and, when signed in, to add books.
 
@@ -93,12 +96,13 @@ The build writes `index.html` and `assets/app.*`. The source is in `web/src/`.
 ## Project layout
 
 ```
-admin/                 The desk: sign-in, loans, books, members
+admin/                 The desk: sign-in, loans, books, members, report
 user/                  Public catalogue
 api/books.php          JSON search and add-book endpoint
 db.php                 Connection, session, security headers, input checks
 lending.php            House rules, lending, returns, renewals, reservations
 layout.php             Page frame and form fields
+covers.php             Open Library cover numbers for the sample books
 css/, js/              Styles and script of the PHP pages
 db of library.sql      Schema and sample data
 upgrade.sql            Changes for a database made with the older schema
@@ -107,6 +111,10 @@ index.html, assets/    Browser demo (built)
 web/                   Source of the demo
 ```
 
+## Where the pictures come from
+
+The covers belong to their publishers and are not stored as files here. Your browser fetches them from [Open Library](https://openlibrary.org/dev/docs/api/covers) while the page is open; without that service the books show plain bindings. Screenshots in this repository show a few of them at small size. The portraits are free pictures from Wikimedia Commons, cropped to the face, each with its photographer and licence in [assets/CREDITS.md](assets/CREDITS.md).
+
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The typeface, textures and book facts have their own terms, listed in [assets/CREDITS.md](assets/CREDITS.md).
+MIT. See [LICENSE](LICENSE). The typeface, portraits, models, textures and book facts have their own terms, listed in [assets/CREDITS.md](assets/CREDITS.md).
