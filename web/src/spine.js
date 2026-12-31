@@ -10,7 +10,7 @@ const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c
 export function design(b) {
   const q = hash(b.title + b.isbn), r = (n, k) => ((q >>> k) % 997) / 997 * n, c = b.dewey[0], [cloth, foil] = CLOTH[q % CLOTH.length];
   const tall = c === '7' ? 244 : c === '8' ? 192 + r(20, 5) : b.pages > 900 ? 240 : 204 + r(30, 5);
-  const c5 = COVERS[b.isbn]; if (c5) { const [id, ar, big, bg, ink, second] = c5; return { cloth: bg, foil: ink, h: tall, d: tall * Math.min(0.84, Math.max(0.58, ar)), t: Math.min(78, 6 + b.pages * 0.064), style: second === ink ? 2 : [2, 4, 2, 5][(q >>> 7) % 4], panel: second, tone: 1, age: 0, real: [id, ar, big, GAIN[b.isbn] || 0] }; }
+  const c5 = COVERS[b.isbn] || (b.cover && [b.cover[0], b.cover[1], 0, b.cover[2], b.cover[3], b.cover[3]]); if (c5) { const [id, ar, big, bg, ink, second] = c5; return { cloth: bg, foil: ink, h: tall, d: tall * Math.min(0.84, Math.max(0.58, ar)), t: Math.min(78, 6 + b.pages * 0.064), style: second === ink ? 2 : [2, 4, 2, 5][(q >>> 7) % 4], panel: second, tone: 1, age: 0, real: [id, ar, big, GAIN[b.isbn] || 0] }; }
   return { cloth, foil, h: tall, d: tall * (0.64 + r(0.05, 9)), t: Math.min(78, 6 + b.pages * 0.064), style: (q >>> 7) % 4, panel: PANEL[(q >>> 11) % 4], tone: 0.92 + r(0.16, 3), age: r(1, 12) };
 }
 const F = (w, s) => `${w} ${s}px "Archivo Condensed", "Arial Narrow", sans-serif`;

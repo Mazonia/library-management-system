@@ -1,4 +1,4 @@
-/* Catalogue and desk pages of the PHP app. Colours and type match the browser demo (web/src/app.css). */
+/* Catalogue and admin pages of the PHP app. Colours and type match the browser demo (web/src/app.css). */
 @font-face { font-family: Archivo; src: url(../assets/fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root { --ink: #1c211f; --soft: #56605b; --line: #d8ddd8; --edge: #a6b0aa; --wash: #eff2ee; --wall: #c9d1c7; --green: #1b5a43; --green-d: #134533; --red: #a3241f; --r: 4px; }
@@ -110,4 +110,62 @@ select { appearance: none; padding-right: 34px; background: #fff url(arrow.svg) 
   .stack .act { margin-top: 8px; }
   .stack .act :is(.btn, form) { margin: 0 6px 0 0; }
   .stack .act .btn { padding: 6px 14px; }
+}
+
+/* Admin: a menu at the side and one page beside it. The camera panel is the demo's (web/src/scan.js). */
+[hidden] { display: none !important; }
+.admin { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: calc(100svh - 58px); }
+.menu { display: flex; flex-direction: column; gap: 2px; padding: 34px 14px; background: var(--wash); }
+.menu a { padding: 9px 12px; border-radius: var(--r); font-weight: 600; text-decoration: none; }
+.menu a:hover { background: #fff; }
+.menu a[aria-current] { background: var(--green); color: #fff; }
+.work { min-width: 0; max-width: 1240px; padding: 34px 32px 56px; }
+.over { position: relative; }
+.over > .btn.go { position: absolute; right: 0; top: 0; }
+.back { display: inline-block; margin-bottom: 4px; font-size: 15px; font-weight: 600; }
+.back::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 7px 2px 2px; border: solid; border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.hint { color: var(--soft); font-size: 15px; }
+
+.add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; max-width: 900px; }
+#pic { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 20px; min-height: 430px; padding: 28px; border-radius: 6px; background: var(--wash); text-align: center; }
+#pic p { max-width: 34ch; color: var(--soft); }
+#pic img { display: block; max-width: 100%; height: 320px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(20, 30, 25, .35)); }
+.add-form label { margin-bottom: 14px; }
+.add-form > .btn { width: 100%; margin-top: 6px; padding-block: 11px; }
+.add-form .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.with { display: flex; gap: 8px; align-items: end; }
+.with .btn { height: 42px; white-space: nowrap; }
+.add-form #scan-note { margin: -4px 0 14px; }
+.scan-ways { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.form .scan-ways { margin-bottom: 12px; }
+.form .scan-ways .btn { flex: 1; width: auto; margin: 0; padding-inline: 8px; font-size: 15px; white-space: nowrap; }
+.form #scan-note { margin: 0 0 12px; }
+.form #scan-note:empty { display: none; }
+.form #scan-note .btn { color: var(--ink); font-size: 14.5px; padding-block: 5px; }
+.file { position: relative; overflow: hidden; font-size: 16px; }
+.file input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; font-size: 0; cursor: pointer; }
+.file:focus-within { outline: 3px solid #1d63c0; outline-offset: 2px; }
+.cam { position: relative; height: 430px; border-radius: 6px; overflow: hidden; background: #101413; }
+.cam video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cam-mark { position: absolute; inset: 50% 9% auto; height: 34%; transform: translateY(-50%); border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 900px rgba(10, 14, 13, .42); }
+.cam p { position: absolute; left: 12px; right: 12px; top: 12px; margin: 0; padding: 8px 12px; border-radius: var(--r); background: #fff; color: var(--ink); font-size: 15px; font-weight: 600; text-align: center; }
+.cam .btn { position: absolute; left: 50%; bottom: 14px; width: auto; margin: 0; padding: 7px 18px; transform: translateX(-50%); }
+.form .cam { height: 230px; margin-bottom: 12px; }
+
+@media (max-width: 1340px) {
+  .work .cols:has(#add) { grid-template-columns: minmax(0, 1fr); }
+  .work .cols:has(#add) > .form { width: 100%; max-width: 460px; }
+  .work .cols:has(#add) .btn.jump { display: inline-block; }
+}
+@media (max-width: 760px) {
+  .admin { display: block; }
+  .menu { flex-direction: row; padding: 8px 10px; }
+  .menu a { flex: 1; padding-inline: 8px; text-align: center; }
+  .work { padding: 24px 16px 40px; }
+  .add { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  #pic { min-height: 230px; padding: 22px 18px; }
+  #pic img { height: 220px; }
+  .cam { height: 56svh; margin-inline: -16px; border-radius: 0; }
+  .form .cam { height: 260px; margin-inline: 0; border-radius: 6px; }
+  .over > .btn.go { position: static; margin-bottom: 14px; }
 }

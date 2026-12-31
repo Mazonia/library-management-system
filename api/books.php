@@ -13,15 +13,15 @@ try {
     $method = $_SERVER['REQUEST_METHOD'];
     if ($method === 'GET') {
         $like = like(query('q'));
-        reply(200, ['status' => 'success', 'data' => rows($conn, 'SELECT BookID, Title, Author, PublicationYear, Genre, ISBN, AvailableCopies FROM Books WHERE Title LIKE ? OR Author LIKE ? OR Genre LIKE ? ORDER BY BookID DESC LIMIT 200', [$like, $like, $like])]);
+        reply(200, ['status' => 'success', 'data' => rows($conn, 'SELECT BookID, Title, Author, PublicationYear, Genre, ISBN, AvailableCopies FROM Books WHERE Title LIKE ? OR Author LIKE ? OR Genre LIKE ? OR ISBN LIKE ? ORDER BY BookID DESC LIMIT 200', [$like, $like, $like, $like])]);
     }
     if ($method !== 'POST') {
         header('Allow: GET, POST');
         reply(405, ['status' => 'error', 'message' => 'Method not allowed.']);
     }
-    // Adding books is for the desk: a signed-in session plus the session's CSRF token in X-CSRF-Token.
+    // Adding books is for the admin: a signed-in session plus the session's CSRF token in X-CSRF-Token.
     if (!is_admin()) {
-        reply(401, ['status' => 'error', 'message' => 'Sign in at the desk first.']);
+        reply(401, ['status' => 'error', 'message' => 'Sign in to the admin first.']);
     }
     csrf_check();
     $input = json_decode((string)file_get_contents('php://input', false, null, 0, 20000), true);

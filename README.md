@@ -14,18 +14,23 @@ The demo needs no server. It holds 74 real titles and keeps your changes in your
 - The books carry their real covers, and the spines take their colours from them. Four books that are in stand face out on top of the case.
 - Choose a book to see its front cover, a line on what it is about and a portrait of its author. Open it to reach the date slip. Borrowing stamps the due date, and a dated card stays in the gap.
 - "My loans" shows what you have out, with renewals, returns and reservations, and what you borrowed before.
-- The desk is the librarian's side: loans and late fees, books, members, and a report of what has been borrowed.
+- The admin is the librarian's side: loans and late fees, books, members, and a report of what has been borrowed.
+- To add a book, open Admin, Books, Add a book and hold the barcode on the back cover up to the camera. A picture of the barcode or the typed number works too. The title, author, year, pages, class number and cover are looked up at Open Library, and the book then stands on the shelf with its real cover.
+- The same scan on the loans page finds a book to lend, or offers to take it back from the member who has it.
 - The clock on the wall shows your local time. When nothing moves, the picture is refined for a second or two, so shadows turn soft and edges clean.
 - Every title is also in a plain list, which works with a keyboard, a screen reader or scripts switched off.
+
+![Adding a book: the scanned barcode has filled in the form](.github/readme/add-book.webp)
 
 ![An open book with a newly stamped due date](.github/readme/date-slip.webp)
 
 ## The PHP app
 
-![The loans page of the desk](.github/readme/desk.webp)
+![The loans page of the admin](.github/readme/admin.webp)
 
 - A public catalogue with search and subjects. It shows which copies are in and when the next one is due.
-- A desk behind a password: lend by member number and ISBN (a barcode scanner works), bring back, renew, reserve.
+- An admin behind a password: lend by member number and ISBN, bring back, renew, reserve.
+- Barcodes are read with the camera of the computer or phone, from a picture, or with a hand-held scanner. On the "Add a book" page the title, author, year and subject are filled in from Open Library, and you check them before saving.
 - A report for the last twelve months: the most borrowed books, loans by subject and titles nobody took.
 - Add, edit and remove books and members. ISBN check digits are verified.
 - A small JSON API (`api/books.php`) to search and, when signed in, to add books.
@@ -65,22 +70,22 @@ You need PHP 8.1 or newer with the mysqli and mbstring extensions, and MySQL 8 o
    GRANT SELECT, INSERT, UPDATE, DELETE ON library_system.* TO 'library_app'@'localhost';
    ```
 
-3. Set the connection and the desk password as environment variables. No secret is stored in the code.
+3. Set the connection and the admin password as environment variables. No secret is stored in the code.
 
    ```bash
    export DB_HOST=localhost DB_USER=library_app DB_PASS='a-long-password' DB_NAME=library_system
-   export ADMIN_PASSWORD_HASH="$(php -r "echo password_hash('your-desk-password', PASSWORD_DEFAULT);")"
+   export ADMIN_PASSWORD_HASH="$(php -r "echo password_hash('your-admin-password', PASSWORD_DEFAULT);")"
    ```
 
-   The desk stays closed until `ADMIN_PASSWORD_HASH` is set.
+   The admin stays closed until `ADMIN_PASSWORD_HASH` is set.
 
-4. Start it, then open http://localhost:8000/user/search_books.php. The desk is at http://localhost:8000/admin/login.php.
+4. Start it, then open http://localhost:8000/user/search_books.php. The admin is at http://localhost:8000/admin/login.php.
 
    ```bash
    php -S localhost:8000
    ```
 
-   That server is for your own computer only. For anything else use Apache or Nginx over HTTPS, and read [SECURITY.md](SECURITY.md) first.
+   That server is for your own computer only. For anything else use Apache or Nginx over HTTPS, and read [SECURITY.md](SECURITY.md) first. Browsers give a page the live camera only over HTTPS or on `localhost`. Elsewhere the scan button opens the phone's own camera to take a picture of the barcode.
 
 ## Work on the demo
 
@@ -91,12 +96,12 @@ npm test
 npm run build
 ```
 
-The build writes `index.html` and `assets/app.*`. The source is in `web/src/`.
+The build writes `index.html`, `assets/app.*` and `js/scan.js`, which is the scanner for the PHP app. The source is in `web/src/`: `barcode.js` reads the stripes, `isbn.js` asks Open Library and `scan.js` is the camera panel.
 
 ## Project layout
 
 ```
-admin/                 The desk: sign-in, loans, books, members, report
+admin/                 The admin: sign-in, loans, books, add a book, members, report
 user/                  Public catalogue
 api/books.php          JSON search and add-book endpoint
 db.php                 Connection, session, security headers, input checks

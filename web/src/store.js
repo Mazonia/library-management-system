@@ -51,6 +51,7 @@ export function checkBook(x) {
   if (!/^\d{3}(\.\d{1,4})?$/.test(b.dewey)) return { error: 'A class number has three digits, such as 823 or 823.914.' };
   if (!int(b.pages, 8, 3000)) return { error: 'Pages must be from 8 to 3,000.' }; if (!isbnOk(b.isbn)) return { error: 'That ISBN does not add up. Check the digits.' };
   if (!int(b.copies, 1, 9)) return { error: 'Copies must be from 1 to 9.' };
+  const c = x.cover; if (Array.isArray(c) && int(c[0], 1, 1e9) && c[1] >= 0.5 && c[1] <= 1.05 && [c[2], c[3]].every((k) => /^#[0-9a-f]{6}$/.test(k))) b.cover = [c[0], +c[1], c[2], c[3]]; // Open Library's number for the cover, its shape, and the colours of the binding
   return { book: b };
 }
 export function clean(s) {
@@ -108,6 +109,7 @@ export function createStore(storage) {
       const r = checkBook(x); if (r.error) return r; if (s.books.some((b) => b.isbn === r.book.isbn)) return { error: 'A book with that ISBN is already in the catalogue.' };
       if (s.books.length >= CAP.books) return { error: 'The sample library is full.' }; const b = { id: s.next.book++, ...r.book }; s.books.push(b); save(); return { book: b };
     },
+    setCover(id, cover) { const b = api.book(id), c = b && checkBook({ ...b, cover }).book?.cover; if (!c) return false; b.cover = c; save(); return true; },
     setCopies(id, n) { const b = api.book(id); if (!b || !int(n, 1, 9)) return false; if (s.loans.some((l) => l.book === id && l.back === null && l.copy > n)) return false; b.copies = n; save(); return true; },
     removeBook(id) { if (api.out(id)) return false; s.books = s.books.filter((b) => b.id !== id); s.loans = s.loans.filter((l) => l.book !== id); s.holds = s.holds.filter((h) => h.book !== id); if (!s.books.length) s = seed(); save(); return true; },
     addMember(x) { const name = text(x.name, 60); if (name.length < 2 || s.members.length >= CAP.members) return null; const m = { id: s.next.member++, name, type: x.type === 'Staff' ? 'Staff' : 'Student', group: text(x.group, 40) }; s.members.push(m); save(); return m; },

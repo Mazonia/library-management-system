@@ -13,7 +13,9 @@ $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 header_remove('X-Powered-By');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' https://covers.openlibrary.org https://archive.org https://*.archive.org; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' https://covers.openlibrary.org https://archive.org https://*.archive.org; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+    . (defined('SCANS') ? "; connect-src 'self' https://openlibrary.org" : '')); // only the pages that look up a barcode may ask Open Library
+header('Permissions-Policy: camera=' . (defined('SCANS') ? '(self)' : '()') . ', microphone=(), geolocation=()');
 header('X-Frame-Options: DENY');
 if ($https) {
     header('Strict-Transport-Security: max-age=31536000');

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="{{csp}}">
 <title>Bibliotheca | Library management system with a shelf you can browse</title>
-<meta name="description" content="Bibliotheca is a library management system demo. Take a book off the shelf, see its date slip stamped, renew and return loans, and run books, members and reservations from the desk.">
+<meta name="description" content="Bibliotheca is a library management system demo. Take a book off the shelf, see its date slip stamped, renew and return loans, and run loans, books and members from the admin, where a book is added by scanning its barcode.">
 <link rel="canonical" href="https://mazonia.github.io/library-management-system/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="theme-color" content="#c9d1c7">
@@ -15,14 +15,14 @@
 <meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://mazonia.github.io/library-management-system/">
 <meta property="og:title" content="Bibliotheca | Take a book off the shelf">
-<meta property="og:description" content="A library management demo: a shelf in class order, date slips that get stamped, loans, renewals, reservations and a desk for the librarian.">
+<meta property="og:description" content="A library management demo: a shelf in class order, date slips that get stamped, loans, renewals, reservations and an admin where the librarian adds books by scanning the barcode.">
 <meta property="og:image" content="https://mazonia.github.io/library-management-system/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="An oak bookcase of library books, with five standing face out on top">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Bibliotheca | Take a book off the shelf">
-<meta name="twitter:description" content="A library management demo: a shelf in class order, date slips that get stamped, loans, renewals, reservations and a desk for the librarian.">
+<meta name="twitter:description" content="A library management demo: a shelf in class order, date slips that get stamped, loans, renewals, reservations and an admin where the librarian adds books by scanning the barcode.">
 <meta name="twitter:image" content="https://mazonia.github.io/library-management-system/og.jpg">
 <link rel="sitemap" type="application/xml" href="https://mazonia.github.io/library-management-system/sitemap.xml">
 <script type="application/ld+json">
@@ -35,12 +35,12 @@
   "applicationCategory": "BusinessApplication",
   "applicationSubCategory": "Library management",
   "operatingSystem": "Any, in a web browser",
-  "description": "A library management demo: browse a shelf in class order, borrow, renew and return books, reserve copies that are out, and manage books and members from the desk.",
+  "description": "A library management demo: browse a shelf in class order, borrow, renew and return books, reserve copies that are out, and manage books and members from the admin.",
   "featureList": [
     "Shelf in class order, one spine for every copy",
     "Loans, renewals, returns and late fees",
     "Reservations with a queue",
-    "Desk for books, members and loans"
+    "Admin for loans, books, members and reports", "Add a book by scanning its barcode"
   ],
   "creator": { "@type": "Person", "name": "Mazonia", "url": "https://github.com/Mazonia" }
 }
@@ -54,7 +54,7 @@
 <header class="top">
   <a class="brand" href="#shelves"><svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><path d="M2 23.500h22" stroke="currentColor" stroke-width="2.400"/><path d="M4 22V5h5v17z" fill="#1b5a43"/><path d="M10 22V2h4.500v20z" fill="#a3241f"/><path d="M15.600 5.500l4.400-1.200 4.200 16.600-4.400 1.100z" fill="#223150"/></svg>Bibliotheca</a>
   <form id="search" role="search"><label class="sr" for="q">Search the catalogue</label><input id="q" type="search" maxlength="80" autocomplete="off" placeholder="Title, author or class number"><button>Find</button></form>
-  <nav aria-label="Main"><a href="#shelves" data-nav="shelves">Shelves</a><a href="#loans" data-nav="loans">My loans <span id="nav-n" hidden></span></a><a href="#desk" data-nav="desk">Desk</a></nav>
+  <nav aria-label="Main"><a href="#shelves" data-nav="shelves">Shelves</a><a href="#loans" data-nav="loans">My loans <span id="nav-n" hidden></span></a><a href="#admin" data-nav="admin">Admin</a></nav>
 </header>
 <p id="live" class="sr" role="status" aria-live="polite"></p>
 <main id="main">
@@ -77,21 +77,32 @@
   <aside><label>Member<select id="who"></select></label><p>Loans run for two weeks and can be renewed once, unless someone is waiting. A late book costs <span data-fee></span>. Students can have five books out and staff ten.</p></aside></div>
 </section>
 
-<section data-view="desk" class="wrap" hidden>
-  <div class="head"><div><h1>Desk</h1><p class="sub" id="d-sum"></p></div><button type="button" class="btn" id="reset">Reset the sample library</button></div>
-  <div class="tabs" role="group" aria-label="Desk"><button type="button" data-desk="loans">Loans</button><button type="button" data-desk="books">Books</button><button type="button" data-desk="members">Members</button><button type="button" data-desk="report">Report</button></div>
-  <div data-part="loans" class="cols"><div><h2>Out now</h2><div class="scroll"><table class="stack"><thead><tr><th scope="col">Book</th><th scope="col">Member</th><th scope="col">Due</th><th scope="col" class="num">Late fee</th><th></th></tr></thead><tbody id="d-out"></tbody></table></div>
-    <h2 class="gap">Reserved</h2><div class="scroll"><table class="stack"><thead><tr><th scope="col">Book</th><th scope="col">Member</th><th scope="col">State</th><th></th></tr></thead><tbody id="d-holds"></tbody></table></div></div>
-    <form id="lend" class="form"><h2>Lend a book</h2><label>Member<select id="l-member"></select></label><label>Title or ISBN<input id="l-book" list="titles" maxlength="140" autocomplete="off"></label><datalist id="titles"></datalist><button class="btn go">Lend for two weeks</button></form></div>
-  <div data-part="books" class="cols" hidden><div><label class="sr" for="book-q">Find a book</label><input id="book-q" type="search" maxlength="80" autocomplete="off" placeholder="Find a book"><div class="scroll"><table class="stack"><thead><tr><th scope="col">Shelf</th><th scope="col">Title</th><th scope="col">Author</th><th scope="col">Copies</th><th></th></tr></thead><tbody id="d-books"></tbody></table></div></div>
-    <form id="add-book" class="form"><h2>Add a book</h2><label>Title<input name="title" maxlength="140" autocomplete="off"></label><label>Author<input name="author" maxlength="90" autocomplete="off"></label><div class="pair"><label>Class number<input name="dewey" maxlength="8" inputmode="decimal" autocomplete="off" placeholder="823.914"></label><label>Published<input name="year" type="number" min="1" max="2100"></label><label>Pages<input name="pages" type="number" min="8" max="3000"></label><label>Copies<input name="copies" type="number" min="1" max="9" value="1"></label></div><label>ISBN<input name="isbn" maxlength="17" autocomplete="off"></label><button class="btn go">Put it on the shelf</button><p id="book-note"></p></form></div>
-  <div data-part="members" class="cols" hidden><div class="scroll"><table class="stack"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Class or department</th><th scope="col" class="num">Books out</th><th></th></tr></thead><tbody id="d-members"></tbody></table></div>
-    <form id="add-member" class="form"><h2>Add a member</h2><label>Name<input name="name" maxlength="60" autocomplete="off"></label><label>Type<select name="type"><option>Student</option><option>Staff</option></select></label><label>Class or department<input name="group" maxlength="40" autocomplete="off"></label><button class="btn go">Add</button></form></div>
-  <div data-part="report" hidden><p class="sub" id="r-sum"></p><div class="two"><div><h2>Most borrowed</h2><table class="bars"><thead class="sr"><tr><th scope="col">Book</th><td></td><th scope="col">Loans</th></tr></thead><tbody id="r-books"></tbody></table></div><div><h2>Loans by class</h2><table class="bars"><thead class="sr"><tr><th scope="col">Class</th><td></td><th scope="col">Loans</th></tr></thead><tbody id="r-class"></tbody></table><p id="r-idle"></p></div></div></div>
+<section data-view="admin" class="admin" hidden>
+  <nav class="menu" aria-label="Admin"><h1>Admin</h1><a href="#admin" data-menu="loans">Loans</a><a href="#admin/books" data-menu="books">Books</a><a href="#admin/members" data-menu="members">Members</a><a href="#admin/report" data-menu="report">Report</a></nav>
+  <div class="work">
+  <div data-part="loans"><div class="head"><div><h2>Loans</h2><p class="sub" id="d-sum"></p></div></div>
+    <div class="cols"><div><h3>Out now</h3><div class="scroll"><table class="stack"><thead><tr><th scope="col">Book</th><th scope="col">Member</th><th scope="col">Due</th><th scope="col" class="num">Late fee</th><th></th></tr></thead><tbody id="d-out"></tbody></table></div>
+      <h3 class="gap">Reserved</h3><div class="scroll"><table class="stack"><thead><tr><th scope="col">Book</th><th scope="col">Member</th><th scope="col">State</th><th></th></tr></thead><tbody id="d-holds"></tbody></table></div></div>
+      <form id="lend" class="form"><h3>Lend a book</h3><div id="l-cam" hidden></div><label>Title or ISBN<input id="l-book" list="titles" maxlength="140" autocomplete="off"></label><datalist id="titles"></datalist><div class="scan-ways" data-scan="l"></div><p id="l-note" role="status"></p><label>Member<select id="l-member"></select></label><button class="btn go">Lend for two weeks</button></form></div></div>
+  <div data-part="books" hidden><div class="head"><div><h2>Books</h2><p class="sub" id="b-sum"></p></div><a class="btn go" href="#admin/add">Add a book</a></div>
+    <label class="sr" for="book-q">Find a book</label><input id="book-q" type="search" maxlength="80" autocomplete="off" placeholder="Find a book"><div class="scroll"><table class="stack"><thead><tr><th scope="col">Shelf</th><th scope="col">Title</th><th scope="col">Author</th><th scope="col">Copies</th><th></th></tr></thead><tbody id="d-books"></tbody></table></div></div>
+  <div data-part="add" hidden><div class="head"><div><a class="back" href="#admin/books">Books</a><h2>Add a book</h2></div></div>
+    <form id="add-book" class="add">
+      <div class="add-scan"><div id="b-cam" hidden></div><div id="b-pic"><p>Scan the barcode on the back cover. The title, author, year, pages, class number and cover are looked up for you.</p><div class="scan-ways" data-scan="b"></div></div></div>
+      <div class="add-form"><label>ISBN<span class="with"><input name="isbn" maxlength="17" autocomplete="off" inputmode="numeric" placeholder="978"><button type="button" class="btn" id="b-find">Look up</button></span></label><p id="book-note" role="status"></p>
+        <label>Title<input name="title" maxlength="140" autocomplete="off"></label><label>Author<input name="author" maxlength="90" autocomplete="off"></label>
+        <div class="pair"><label>Class number<input name="dewey" maxlength="8" inputmode="decimal" autocomplete="off" list="classes-used" placeholder="823.914"></label><label>First published<input name="year" type="number" min="1" max="2100"></label><label>Pages<input name="pages" type="number" min="8" max="3000"></label><label>Copies<input name="copies" type="number" min="1" max="9" value="1"></label></div><datalist id="classes-used"></datalist>
+        <button class="btn go">Put it on the shelf</button></div>
+    </form></div>
+  <div data-part="members" hidden><div class="head"><div><h2>Members</h2><p class="sub" id="m-sum"></p></div></div><div class="cols"><div class="scroll"><table class="stack"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Class or department</th><th scope="col" class="num">Books out</th><th></th></tr></thead><tbody id="d-members"></tbody></table></div>
+    <form id="add-member" class="form"><h3>Add a member</h3><label>Name<input name="name" maxlength="60" autocomplete="off"></label><label>Type<select name="type"><option>Student</option><option>Staff</option></select></label><label>Class or department<input name="group" maxlength="40" autocomplete="off"></label><button class="btn go">Add</button></form></div></div>
+  <div data-part="report" hidden><div class="head"><div><h2>Report</h2><p class="sub" id="r-sum"></p></div></div><div class="two"><div><h3>Most borrowed</h3><table class="bars"><thead class="sr"><tr><th scope="col">Book</th><td></td><th scope="col">Loans</th></tr></thead><tbody id="r-books"></tbody></table></div><div><h3>Loans by class</h3><table class="bars"><thead class="sr"><tr><th scope="col">Class</th><td></td><th scope="col">Loans</th></tr></thead><tbody id="r-class"></tbody></table><p id="r-idle"></p></div></div></div>
+  <div class="work-foot"><p>This is a demonstration, so the admin is open to everyone. What you change stays in this browser.</p><button type="button" class="link" id="reset">Reset the sample library</button></div>
+  </div>
 </section>
 </main>
 <p id="toast" role="status" hidden></p>
-<noscript><p class="wrap">Borrowing and the desk need scripts switched on. The catalogue above is complete.</p></noscript>
+<noscript><p class="wrap">Borrowing and the admin need scripts switched on. The catalogue above is complete.</p></noscript>
 <footer><p>Bibliotheca is a demonstration by <a href="https://github.com/Mazonia">Mazonia</a>. The members and loans are samples, and everything you change stays in this browser. Page counts, dates and pictures of the covers come from <a href="https://openlibrary.org">Open Library</a>, and the covers belong to their publishers. Portraits are from <a href="https://commons.wikimedia.org">Wikimedia Commons</a>, credited beside each one. Textures, the clock and the plant are from <a href="https://polyhaven.com">Poly Haven</a>. <a href="https://github.com/Mazonia/library-management-system">Source code</a></p></footer>
 <script type="module" src="assets/app.js?{{v}}"></script>
 </body>

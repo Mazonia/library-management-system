@@ -1,4 +1,4 @@
-// node build.mjs : writes ../index.html, ../assets/app.js and ../assets/app.css
+// node build.mjs : writes ../index.html, ../assets/app.js, ../assets/app.css and, for the PHP app, ../js/scan.js
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, readdir, unlink } from 'node:fs/promises';
@@ -10,10 +10,11 @@ const out = '../assets/';
 for (const f of await readdir(out)) if (/^(app|chunk|scene)-?.*\.js$/.test(f)) await unlink(out + f);
 await build({ entryPoints: ['src/app.js'], bundle: true, minify: true, splitting: true, format: 'esm', target: 'es2022', outdir: out, chunkNames: 'chunk-[hash]', legalComments: 'none' });
 await build({ entryPoints: ['src/app.css'], bundle: true, minify: true, outdir: out, external: ['fonts/*'] });
+await build({ entryPoints: { scan: 'src/php-scan.js' }, bundle: true, minify: true, format: 'iife', target: 'es2022', outdir: '../js', legalComments: 'none', banner: { js: '// Built from web/src/php-scan.js. Change it there.' } });
 const boot = (await readFile('src/boot.html', 'utf8')).trim(), sha = (t) => `'sha256-${createHash('sha256').update(t).digest('base64')}'`;
 const inline = [...boot.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => sha(m[1]));
 const styles = [...boot.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => sha(m[1]));
-const csp = ["default-src 'none'", `script-src 'self' 'wasm-unsafe-eval' ${inline.join(' ')}`, `style-src 'self' ${styles.join(' ')}`, "img-src 'self' data: blob: https://covers.openlibrary.org https://archive.org https://*.archive.org", "font-src 'self'", "connect-src 'self' data: blob:", "worker-src 'self' blob:", "base-uri 'none'", "form-action 'self'"].join('; ');
+const csp = ["default-src 'none'", `script-src 'self' 'wasm-unsafe-eval' ${inline.join(' ')}`, `style-src 'self' ${styles.join(' ')}`, "img-src 'self' data: blob: https://covers.openlibrary.org https://archive.org https://*.archive.org", "font-src 'self'", "connect-src 'self' data: blob: https://openlibrary.org", "worker-src 'self' blob:", "base-uri 'none'", "form-action 'self'"].join('; ');
 const v = createHash('sha256').update(await readFile(out + 'app.js')).update(await readFile(out + 'app.css')).digest('hex').slice(0, 10);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const books = BOOKS.map(([title, author, year, dewey, pages, isbn, copies]) => ({ title, author, year, dewey, pages, isbn, copies })).sort(byShelf);

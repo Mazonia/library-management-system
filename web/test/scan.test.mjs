@@ -1,0 +1,24 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { readPicture, checkDigit } from '../src/barcode.js'; import { lookup, pickClass, shape } from '../src/isbn.js'; import { createStore, checkBook, clean } from '../src/store.js';
+import { design } from '../src/spine.js'; import { picture, random } from './draw.mjs';
+const r = random(11), code = () => { const s = (r() < 0.8 ? '978' : '979') + Array.from({ length: 9 }, () => Math.floor(r() * 10)).join(''); return s + checkDigit(s); };
+const kinds = { plain: {}, small: { unit: 1.5 }, blurred: { blur: 1 }, grainy: { grain: 40 }, 'half in shadow': { shade: 0.7 }, faint: { ink: 120, paper: 190, grain: 12 }, 'heavy ink': { spread: 0.3 }, tilted: { angle: 0.3, blur: 1, grain: 10 }, 'upside down': { angle: Math.PI, blur: 1 } };
+for (const [name, o] of Object.entries(kinds)) test(`a barcode is read when ${name}`, () => { for (let i = 0; i < 6; i++) { const c = code(); assert.equal(readPicture(picture(c, { ...o, seed: i }), 640, 480, 'level'), c); } });
+test('a picture taken at any angle is read', () => { for (let i = 0; i < 12; i++) { const c = code(); assert.equal(readPicture(picture(c, { angle: i / 12 * 6.283, blur: 1 }), 640, 480), c); } });
+test('what is not a book barcode is left alone', () => { const wrong = (c) => c.slice(0, 12) + (+c[12] + 1) % 10; assert.equal(readPicture(picture(wrong(code())), 640, 480), null); const milk = '590123412345'; assert.equal(readPicture(picture(milk + checkDigit(milk)), 640, 480), null); assert.equal(readPicture(new Uint8Array(320 * 240).map(() => r() * 255), 320, 240), null); assert.equal(readPicture(new Uint8Array(320 * 240), 320, 240), null); });
+test('one class number is chosen from many', () => { assert.equal(pickClass(['828.7', '823.6', '823', '823.703', '823.7', '823.74', '[Fic]']), '823.7'); assert.equal(pickClass(['909']), '909'); assert.equal(pickClass(['005.13/3']), '005.133'); assert.equal(pickClass(['[E]', null, {}]), ''); assert.equal(pickClass('x'), ''); });
+const I = '9780099590088', work = { docs: [{ title: 'Sapiens', author_name: ['Yuval Noah Harari'], first_publish_year: 2011, ddc: ['909'], number_of_pages_median: 456, cover_i: 5 }] }, edition = { [`ISBN:${I}`]: { title: 'Sapiens', authors: [{ name: 'Yuval Noah Harari' }], number_of_pages: 512, publish_date: '2015-04-30', cover: { medium: 'https://covers.openlibrary.org/b/id/15249126-M.jpg' } } };
+test('a lookup fills a book that passes the checks', async () => {
+  const asked = [], b = await lookup(I, async (u) => { asked.push(u); return { ok: true, json: async () => (u.includes('search') ? work : edition) }; });
+  assert.deepEqual(b, { title: 'Sapiens', author: 'Yuval Noah Harari', year: 2011, pages: 512, dewey: '909', cover: 15249126 }); assert.ok(checkBook({ ...b, cover: null, isbn: I, copies: 1 }).book); assert.ok(asked.every((u) => u.startsWith('https://openlibrary.org/')));
+});
+test('a lookup copes with silence, half an answer and nonsense', async () => {
+  await assert.rejects(lookup(I, async () => { throw new Error('off'); })); assert.equal((await lookup(I, async (u) => { if (u.includes('api')) throw new Error('off'); return { ok: true, json: async () => work }; })).pages, 456); assert.equal(await lookup(I, async () => ({ ok: true, json: async () => ({ docs: [] }) })), null); let n = 0; assert.equal(await lookup('../../x', async () => { n++; }), null); assert.equal(n, 0);
+  const odd = shape({ docs: [{ title: 'a\u0000b'.repeat(200), author_name: [7, 'x'.repeat(500)], first_publish_year: 9999, ddc: ['<b>'], number_of_pages_median: -4, cover_i: 'x' }] }, { [`ISBN:${I}`]: { authors: 'no', cover: { medium: 'javascript:1' } } }, I); assert.equal(odd.title.length, 140); assert.equal(odd.author.length, 60); assert.deepEqual([odd.year, odd.pages, odd.dewey, odd.cover], [null, null, '', null]); assert.equal(shape(null, 'x', I), null);
+});
+test('the cover of an added book is kept, a made-up one is not', () => {
+  const m = {}, box = { getItem: (k) => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }, s = createStore(box), x = { title: 'Sapiens', author: 'Yuval Noah Harari', year: 2011, dewey: '909', pages: 512, isbn: I, copies: 1 }, { book } = s.addBook({ ...x, cover: [15249126, 0.65, '#ffffff', '#1c1b19'] });
+  assert.deepEqual(createStore(box).book(book.id).cover, [15249126, 0.65, '#ffffff', '#1c1b19']); assert.equal(design(book).real[0], 15249126); assert.equal(design(book).cloth, '#ffffff');
+  assert.equal(s.setCover(book.id, [1, 0.7, 'x', '#000000']), false); assert.ok(s.setCover(book.id, [7, 0.7, '#101010', '#ffffff'])); assert.equal(createStore(box).book(book.id).cover[0], 7);
+  for (const cover of [[1, 0.65, 'red;x', '#1c1b19'], [1, 9, '#ffffff', '#1c1b19'], ['1/../', 0.6, '#ffffff', '#1c1b19'], 'x', {}]) assert.equal(checkBook({ ...x, cover }).book.cover, undefined); assert.ok(clean(JSON.parse(JSON.stringify(s.state))).books.find((b) => b.isbn === I).cover);
+});

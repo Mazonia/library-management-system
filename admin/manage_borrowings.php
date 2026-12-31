@@ -1,5 +1,6 @@
 <?php
 define('ADMIN_ONLY', true);
+define('SCANS', true);
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../lending.php';
 require_once __DIR__ . '/../layout.php';
@@ -29,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $today = date('Y-m-d');
-$open = rows($conn, 'SELECT b.BorrowingID, b.DueDate, b.Renewed, k.Title, m.Name,
+$open = rows($conn, 'SELECT b.BorrowingID, b.DueDate, b.Renewed, k.Title, k.ISBN, m.Name,
         EXISTS (SELECT 1 FROM Reservations r WHERE r.BookID = b.BookID) AS Wanted
    FROM Borrowings b JOIN Books k ON k.BookID = b.BookID JOIN Members m ON m.MemberID = b.MemberID
   WHERE b.ReturnDate IS NULL ORDER BY b.DueDate, b.BorrowingID LIMIT 500');
@@ -55,7 +56,7 @@ page_head('Loans', count($open) . ' out, ' . $late . ' overdue', $error);
             <thead><tr><th scope="col">Book</th><th scope="col">Member</th><th scope="col">Due</th><th scope="col" class="num">Late fee</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
             <tbody>
             <?php foreach ($open as $l): $fee = late_fee($l['DueDate'], $today); ?>
-                <tr>
+                <tr data-isbn="<?= h($l['ISBN']) ?>">
                     <th scope="row"><?= h($l['Title']) ?></th>
                     <td><?= h($l['Name']) ?></td>
                     <td<?= $l['DueDate'] < $today ? ' class="gone"' : '' ?>><?= h(day($l['DueDate'])) ?></td>
@@ -99,16 +100,19 @@ page_head('Loans', count($open) . ' out, ' . $late . ' overdue', $error);
         </table>
         <?php endif; ?>
     </div>
-    <form method="post" class="form soon">
+    <form method="post" class="form soon" id="lend">
         <h2>Lend a book</h2>
         <?= csrf_field() ?>
-        <?php input('Member number', 'member_id', $memberId ?: '', 'type="number" min="1" list="members" required') ?>
+        <div id="cam" hidden></div>
         <?php input('ISBN', 'isbn', $isbn, 'maxlength="20" list="books" required') ?>
+        <div class="scan-ways" hidden></div>
+        <p id="scan-note" class="hint" role="status"></p>
+        <?php input('Member number', 'member_id', $memberId ?: '', 'type="number" min="1" list="members" required') ?>
         <datalist id="members"><?php foreach ($members as $m): ?><option value="<?= (int)$m['MemberID'] ?>"><?= h($m['Name']) ?></option><?php endforeach; ?></datalist>
         <datalist id="books"><?php foreach ($books as $b): ?><option value="<?= h($b['ISBN']) ?>"><?= h($b['Title']) ?></option><?php endforeach; ?></datalist>
         <button class="btn go" name="lend" value="1">Lend for two weeks</button>
         <button class="btn" name="reserve" value="1">Reserve instead</button>
-        <p>Scan the barcode, or type part of a name or title and pick from the list.</p>
+        <p>You can also type part of a name or title and pick from the list.</p>
     </form>
 </div>
 <?php page_end();

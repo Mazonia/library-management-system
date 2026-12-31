@@ -2,6 +2,7 @@ import { createStore, CLASSES, LOAN_DAYS, LIMIT, FEE, FEE_MAX, callNo, byShelf, 
 import { design } from './spine.js';
 import { today, add, between, day, short } from './dates.js';
 import { COVERS, AUTHORS, OPENINGS } from './facts.js';
+import { createAdmin } from './admin.js';
 
 document.documentElement.classList.add('js');
 const $ = (s, r = document) => r.querySelector(s);
@@ -11,7 +12,7 @@ const h = (tag, a = {}, ...kids) => {
   e.append(...kids.flat().filter((k) => k != null && k !== false)); return e;
 };
 const store = createStore((() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem() {} }; } })());
-const ui = { view: 'shelves', q: '', cls: '', open: null, note: '', noteBad: false, desk: 'loans', bookQ: '' };
+const ui = { view: 'shelves', q: '', cls: '', open: null, note: '', noteBad: false };
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const still = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 860px)');
 const say = (t) => { $('#live').textContent = ''; requestAnimationFrame(() => { $('#live').textContent = t; }); };
@@ -21,7 +22,7 @@ const sorted = () => [...store.state.books].sort(byShelf);
 const matches = () => { const q = plain(ui.q.trim()).split(/\s+/).filter(Boolean); return sorted().filter((b) => (!ui.cls || b.dewey[0] === ui.cls) && q.every((w) => plain(`${b.title} ${b.author} ${callNo(b)} ${b.isbn}`).includes(w))); };
 
 // The picture of a cover, from Open Library. If it does not arrive, the space keeps the colours of the binding.
-const coverImg = (b, cls = 'cover') => { const c = COVERS[b.isbn], D = design(b), box = h('span', { class: cls }), i = c && h('img', { alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', width: '180', height: String(Math.round(180 / c[1])), src: `https://covers.openlibrary.org/b/id/${c[0]}-M.jpg`, onerror: (e) => e.target.remove() }); box.style.background = D.cloth; if (i) box.append(i); return box; };
+const coverImg = (b, cls = 'cover') => { const c = COVERS[b.isbn] || b.cover, D = design(b), box = h('span', { class: cls }), i = c && h('img', { alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', width: '180', height: String(Math.round(180 / c[1])), src: `https://covers.openlibrary.org/b/id/${c[0]}-M.jpg`, onerror: (e) => e.target.remove() }); box.style.background = D.cloth; if (i) box.append(i); return box; };
 const lived = ([, a, z]) => (!a ? '' : z ? `${a < 1000 ? 'about ' : ''}${a} to ${z}` : `Born ${a}`);
 const author = (b) => { const a = AUTHORS[b.author]; return h('div', { class: 'who' }, a?.[0] && h('img', { src: `assets/authors/${a[0]}.webp`, alt: `Portrait of ${b.author}`, width: '256', height: '320' }), h('div', {}, h('p', { class: 'by' }, b.author), a && h('p', { class: 'lived' }, lived(a)), a?.[0] && h('p', { class: 'cred' }, 'Picture: ', h('a', { href: a[6], rel: 'noopener' }, a[3]), `, ${a[4]}, cropped`))); };
 
@@ -78,7 +79,7 @@ function panel() {
   const due = mine ? `With you until ${short(mine.due)}.${mine.due < today() ? ` Late, ${cash(feeFor(mine.due, today()))} so far.` : ''} ${store.canRenew(mine) || ''}` : why ? `${why.text}${why.code === 'out' && !waiting ? ` The first is due ${short(store.nextDue(id))}.` : ''}${waiting ? ' You are in the queue for it.' : ''}` : `Due back ${short(add(today(), LOAN_DAYS))}.`;
   const about = COVERS[b.isbn]?.[6], begin = OPENINGS[b.isbn];
   if (stage) acts.push(h('button', { type: 'button', class: 'btn', disabled: busy, onclick: turnCover }, stage.opened ? 'Close the cover' : 'Look inside'));
-  box.replaceChildren(h('button', { type: 'button', class: 'shut', 'aria-label': 'Put the book back', onclick: () => close() }, '×'), h('div', { class: 'title' }, !stage && coverImg(b), h('h2', { tabindex: '-1' }, b.title)), author(b), about && h('p', { class: 'about' }, about),
+  box.replaceChildren(h('button', { type: 'button', class: 'shut', 'aria-label': 'Put the book back', onclick: () => close() }, '×'), h('div', { class: 'title' }, !stage && (COVERS[b.isbn] || b.cover) && coverImg(b), h('h2', { tabindex: '-1' }, b.title)), author(b), about ? h('p', { class: 'about' }, about) : '',
     h('label', {}, 'Borrowing as', h('select', { disabled: busy, onchange: (e) => { store.setMe(+e.target.value); } }, store.state.members.map((m) => h('option', { value: String(m.id), selected: m.id === me.id }, m.name)))),
     h('p', { class: 'due' }, ui.note || due), h('div', { class: 'acts' }, acts, ui.note && !busy && !mine ? h('button', { type: 'button', class: 'btn', onclick: () => close() }, 'Put it back') : null),
     h('dl', {}, [['Shelf', callNo(b)], ['First published', year(b.year)], ['Pages', b.pages.toLocaleString('en-GB')], ['ISBN', b.isbn], ['Copies', `${free} of ${b.copies} on the shelf`], q.length && ['Waiting', plural(q.length, 'person', 'people')]].filter(Boolean).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
@@ -123,55 +124,22 @@ function loans() {
   $('#more-past').hidden = past.length <= 6 || !!ui.morePast; $('#more-past').textContent = `Show all ${past.length}`;
 }
 
-/* ---------- desk ---------- */
-function desk() {
-  const t = today(), O = store.open(), late = O.filter((l) => l.due < t), S = store.state; $('#d-sum').textContent = `${plural(O.length, 'book')} out, ${late.length} late, ${plural(S.holds.length, 'reservation')}.`;
-  for (const b of document.querySelectorAll('[data-desk]')) b.setAttribute('aria-pressed', String(b.dataset.desk === ui.desk)); for (const p of document.querySelectorAll('[data-part]')) p.hidden = p.dataset.part !== ui.desk;
-  if (ui.desk === 'loans') {
-    const keepM = $('#l-member').value; $('#l-member').replaceChildren(...S.members.map((m) => h('option', { value: String(m.id), selected: String(m.id) === keepM }, m.name))); $('#titles').replaceChildren(...sorted().map((b) => h('option', { value: b.title })));
-    $('#d-out').replaceChildren(...(O.length ? O.map((l) => { const b = store.book(l.book), fee = feeFor(l.due, t); return h('tr', {}, h('th', { scope: 'row' }, b.title), h('td', {}, store.member(l.member).name), h('td', { class: fee ? 'gone' : '' }, fee ? `${short(l.due)}, late` : short(l.due)), h('td', { class: 'num' }, fee ? cash(fee) : ''), h('td', { class: 'act' }, h('button', { type: 'button', class: 'btn small', onclick: () => bringBack(l.id) }, 'Take back'))); }) : [empty('Every book is in.')]));
-    $('#d-holds').replaceChildren(...(S.holds.length ? S.holds.map((x) => { const i = store.queue(x.book).indexOf(x), ready = store.copiesIn(x.book).length > i; return h('tr', {}, h('th', { scope: 'row' }, store.book(x.book).title), h('td', {}, store.member(x.member).name), h('td', { class: ready ? 'in' : '' }, ready ? 'Ready to collect' : `Since ${day(x.on)}`), h('td', { class: 'act' }, ready ? h('button', { type: 'button', class: 'btn small', onclick: () => lend(x.book, x.member) }, 'Lend') : h('button', { type: 'button', class: 'btn small', onclick: () => store.dropHold(x.book, x.member) }, 'Cancel'))); }) : [empty('No reservations.')]));
-  }
-  if (ui.desk === 'report') report();
-  if (ui.desk === 'books') { const q = plain(ui.bookQ.trim()), B = sorted().filter((b) => !q || plain(`${b.title} ${b.author} ${callNo(b)}`).includes(q)); $('#d-books').replaceChildren(...(B.length ? B.map((b) => h('tr', {}, h('td', { class: 'call' }, callNo(b)), h('th', { scope: 'row' }, b.title), h('td', {}, b.author), h('td', {}, h('input', { type: 'number', min: '1', max: '9', value: String(b.copies), 'aria-label': `Copies of ${b.title}`, onchange: (e) => { if (!store.setCopies(b.id, +e.target.value)) { e.target.value = b.copies; toast('Copies run from 1 to 9, and a copy that is out cannot be taken off the list.'); } } })), h('td', { class: 'act' }, h('button', { type: 'button', class: 'btn small', disabled: !!store.out(b.id), title: store.out(b.id) ? 'A copy is out' : null, onclick: (e) => sure(e.target, () => { store.removeBook(b.id); toast(`${b.title} is off the catalogue.`); }) }, 'Remove')))) : [empty('No book matches.')])); }
-  if (ui.desk === 'members') $('#d-members').replaceChildren(...S.members.map((m) => { const n = store.loansOf(m.id).length; return h('tr', {}, h('th', { scope: 'row' }, m.name), h('td', {}, m.type), h('td', {}, m.group), h('td', { class: 'num' }, `${n} of ${LIMIT[m.type]}`), h('td', { class: 'act' }, h('button', { type: 'button', class: 'btn small', disabled: n > 0 || S.members.length < 2, title: n ? 'Has books out' : null, onclick: (e) => sure(e.target, () => store.removeMember(m.id)) }, 'Remove'))); }));
-}
-// What the last twelve months of loans say. Bars share one scale per table and every bar has its number beside it.
-function report() {
-  const from = add(today(), -365), S = store.state, L = S.loans.filter((l) => l.out >= from), count = new Map(); for (const l of L) count.set(l.book, (count.get(l.book) || 0) + 1);
-  const bars = (box, rows) => { const top = Math.max(1, ...rows.map((r) => r[2])); box.replaceChildren(...(rows.length ? rows.map(([a, b, n]) => { const i = h('i'); i.style.width = `${n / top * 100}%`; return h('tr', {}, h('th', { scope: 'row' }, a, b && h('small', {}, b)), h('td', { class: 'bar' }, h('span', {}, i)), h('td', { class: 'num' }, String(n))); }) : [empty('No loans in this period.')])); };
-  const byN = (a, b) => b[2] - a[2] || (a[0] < b[0] ? -1 : 1);
-  bars($('#r-books'), S.books.filter((b) => count.get(b.id)).map((b) => [b.title, b.author, count.get(b.id)]).sort(byN).slice(0, 10));
-  bars($('#r-class'), CLASSES.map(([d, t]) => [t, '', S.books.filter((b) => b.dewey[0] === d).reduce((n, b) => n + (count.get(b.id) || 0), 0), S.books.some((b) => b.dewey[0] === d)]).filter((r) => r[3]).sort(byN));
-  const late = L.filter((l) => (l.back || today()) > l.due), idle = sorted().filter((b) => !count.get(b.id)); $('#r-sum').textContent = `${plural(L.length, 'loan')} in the last twelve months. ${L.length ? `${plural(late.length, 'loan')} came back late or ${late.length === 1 ? 'is' : 'are'} late now, ${cash(late.reduce((n, l) => n + feeFor(l.due, l.back || today()), 0))} in fees.` : ''}`;
-  $('#r-idle').textContent = idle.length ? `${plural(idle.length, 'title')} not borrowed in that time: ${idle.slice(0, 12).map((b) => b.title).join('; ')}${idle.length > 12 ? '; and others' : ''}.` : 'Every title has been borrowed in that time.';
-}
-const empty = (t) => h('tr', {}, h('td', { colspan: '6', class: 'none' }, t));
-function sure(btn, f) { if (btn.dataset.sure) return f(); btn.dataset.sure = 1; const w = btn.textContent; btn.textContent = 'Press again'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = w; } }, 3000); }
-function lend(book, member) { const r = store.lend(book, member), t = r.error || `${store.book(book).title} lent to ${store.member(member).name}, due ${short(r.loan.due)}.`; toast(t); say(t); return !r.error; }
-
 /* ---------- pages ---------- */
 function route() {
-  const v = location.hash.replace(/^#\/?/, ''); ui.view = ['loans', 'desk'].includes(v) ? v : 'shelves'; if (ui.view !== 'shelves' && ui.open) { ui.open = null; if (stage) stage.putBack(true); }
+  const [v, part] = location.hash.replace(/^#\/?/, '').split('/'); ui.view = v === 'desk' || v === 'admin' ? 'admin' : v === 'loans' ? v : 'shelves'; admin.go(ui.view === 'admin' ? part : null); if (ui.view !== 'shelves' && ui.open) { ui.open = null; if (stage) stage.putBack(true); }
   for (const s of document.querySelectorAll('[data-view]')) s.hidden = s.dataset.view !== ui.view; for (const a of document.querySelectorAll('[data-nav]')) a.toggleAttribute('aria-current', a.dataset.nav === ui.view); document.body.dataset.page = ui.view; $('#search').hidden = ui.view !== 'shelves';
   scrollTo(0, 0); refresh();
 }
 function refresh() {
   const n = store.loansOf(store.state.me).length; $('#nav-n').textContent = n ? String(n) : ''; $('#nav-n').hidden = !n; syncShelf();
-  if (ui.view === 'shelves') { classes(); list(); panel(); const c = store.state.books.reduce((k, b) => k + b.copies, 0); $('#count').textContent = `${plural(store.state.books.length, 'title')}, ${plural(c, 'copy', 'copies')}.`; } if (ui.view === 'loans') loans(); if (ui.view === 'desk') desk();
+  if (ui.view === 'shelves') { classes(); list(); panel(); const c = store.state.books.reduce((k, b) => k + b.copies, 0); $('#count').textContent = `${plural(store.state.books.length, 'title')}, ${plural(c, 'copy', 'copies')}.`; } if (ui.view === 'loans') loans(); if (ui.view === 'admin') admin.draw();
 }
-store.subscribe(refresh);
+const admin = createAdmin({ $, h, store, plain, sorted, cash, plural, bringBack, openTitle, toast, say }); store.subscribe(refresh);
 let typing = 0; $('#q').addEventListener('input', (e) => { ui.q = e.target.value.slice(0, 80); clearTimeout(typing); typing = setTimeout(look, 180); });
 $('#search').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(typing); look(); const m = matches(); if (m.length === 1) openTitle(m[0].id); else if (m.length) say(`${m.length} titles found.`); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.open && !busy) close(); });
 $('#who').addEventListener('change', (e) => store.setMe(+e.target.value));
-for (const b of document.querySelectorAll('[data-desk]')) b.addEventListener('click', () => { ui.desk = b.dataset.desk; desk(); });
-$('#lend').addEventListener('submit', (e) => { e.preventDefault(); const t = plain($('#l-book').value.trim()), b = t && (store.state.books.find((x) => plain(x.title) === t || x.isbn === t.replace(/[\s-]/g, '')) || sorted().find((x) => plain(x.title).includes(t))); if (!b) return toast('No book has that title or ISBN.'); if (lend(b.id, +$('#l-member').value)) $('#l-book').value = ''; });
 $('#more-past').addEventListener('click', () => { ui.morePast = true; loans(); });
-$('#book-q').addEventListener('input', (e) => { ui.bookQ = e.target.value.slice(0, 80); desk(); });
-$('#add-book').addEventListener('submit', (e) => { e.preventDefault(); const f = new FormData(e.target), r = store.addBook(Object.fromEntries(f)), m = $('#book-note'); m.textContent = r.error || `${r.book.title} is on the shelf at ${callNo(r.book)}.`; m.className = r.error ? 'gone' : 'in'; say(m.textContent); if (!r.error) e.target.reset(); });
-$('#add-member').addEventListener('submit', (e) => { e.preventDefault(); const m = store.addMember(Object.fromEntries(new FormData(e.target))); toast(m ? `${m.name} added.` : 'Enter a name of at least two letters.'); if (m) e.target.reset(); });
-$('#reset').addEventListener('click', (e) => sure(e.target, () => { store.reset(); toast('The sample library is back as it was.'); }));
 addEventListener('hashchange', route); route();
 for (const e of document.querySelectorAll('[data-fee]')) e.textContent = `${cash(FEE)} a day, up to ${cash(FEE_MAX)}`;
 

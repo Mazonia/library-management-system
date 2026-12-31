@@ -1,15 +1,21 @@
 <?php
-/* Page frame shared by the public catalogue and the desk. Include after db.php. */
+/* Page frame shared by the public catalogue and the admin. Include after db.php. */
+const ADMIN_PAGES = ['Loans' => 'manage_borrowings.php', 'Books' => 'manage_books.php', 'Members' => 'manage_members.php', 'Report' => 'reports.php'];
 if (!function_exists('h')) {
     http_response_code(404);
     exit;
 }
 
+/** Whether this page stands beside the admin menu. page_top() decides it and page_end() asks. */
+function beside_menu(?bool $set = null): bool
+{
+    static $is = false;
+    return $is = $set ?? $is;
+}
+
 function page_top(string $title, string $current = ''): void
 {
-    $desk = is_admin()
-        ? ['manage_borrowings.php' => 'Loans', 'manage_books.php' => 'Books', 'manage_members.php' => 'Members', 'reports.php' => 'Report']
-        : [];
+    $inside = beside_menu(is_admin() && isset(ADMIN_PAGES[$current]));
     ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -21,6 +27,8 @@ function page_top(string $title, string $current = ''): void
     <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="../css/style.css">
     <script src="../js/script.js" defer></script>
+    <?php if (defined('SCANS')): ?><script src="../js/scan.js" defer></script>
+    <?php endif; ?>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
@@ -28,17 +36,21 @@ function page_top(string $title, string $current = ''): void
     <a class="brand" href="../user/search_books.php"><img src="../assets/icon.svg" alt="" width="26" height="26">Bibliotheca</a>
     <nav aria-label="Main">
         <a href="../user/search_books.php"<?= $current === 'catalogue' ? ' aria-current="page"' : '' ?>>Catalogue</a>
-        <?php foreach ($desk as $file => $label): ?>
-        <a href="../admin/<?= $file ?>"<?= $current === $label ? ' aria-current="page"' : '' ?>><?= $label ?></a>
-        <?php endforeach; ?>
-        <?php if ($desk): ?>
+        <a href="../admin/<?= is_admin() ? 'manage_borrowings.php' : 'login.php' ?>"<?= $inside || $current === 'admin' ? ' aria-current="true"' : '' ?>>Admin</a>
+        <?php if (is_admin()): ?>
         <form method="post" action="../admin/logout.php"><?= csrf_field() ?><button type="submit">Sign out</button></form>
-        <?php else: ?>
-        <a href="../admin/login.php"<?= $current === 'desk' ? ' aria-current="page"' : '' ?>>Desk</a>
         <?php endif; ?>
     </nav>
 </header>
-<main id="main" class="wrap">
+<?php if ($inside): ?>
+<div class="admin">
+<nav class="menu" aria-label="Admin">
+    <?php foreach (ADMIN_PAGES as $label => $file): ?>
+    <a href="<?= $file ?>"<?= $current === $label ? ' aria-current="page"' : '' ?>><?= $label ?></a>
+    <?php endforeach; ?>
+</nav>
+<?php endif; ?>
+<main id="main" class="<?= $inside ? 'work' : 'wrap' ?>">
     <?php
 }
 
@@ -57,7 +69,7 @@ function page_head(string $title, string $sub = '', string $error = ''): void
 
 function page_end(): void
 {
-    echo "</main>\n</body>\n</html>\n";
+    echo "</main>\n" . (beside_menu() ? "</div>\n" : '') . "</body>\n</html>\n";
 }
 
 /** The front cover, fetched by the visitor's browser from Open Library. It is left out when there is none. */

@@ -44,21 +44,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             unset($_SESSION['csrf']);
             $_SESSION['admin'] = true;
             $_SESSION['admin_until'] = time() + 1800;
-            error_log("Library desk: signed in from $from");
+            error_log("Library admin: signed in from $from");
             header('Location: manage_borrowings.php', true, 303);
             exit;
         } else {
             ftruncate($file, 0);
             rewind($file);
             fwrite($file, json_encode(['fails' => $fails + 1, 'since' => $fails ? $since : time()]));
-            error_log("Library desk: sign-in failed from $from");
+            error_log("Library admin: sign-in failed from $from");
             $error = 'That password is not right.';
         }
         fclose($file);
     }
 }
-page_top('Sign in', 'desk');
-page_head('Desk', 'For library staff', $error);
+page_top('Sign in', 'admin');
+page_head('Admin', 'For library staff', $error);
 ?>
 <form method="post" class="form single">
     <?= csrf_field() ?>

@@ -104,7 +104,7 @@ export async function createStage(canvas, { base = '', small = false, wall = 0xd
   // One sheet holds the lettering of every spine; it is drawn again when the catalogue changes.
   const K = small ? 3.4 : 4.6, AW = 4096; let atlas = null, titles = new Map(), inkMat = null, sheetKey = '';
   function sheet(books) {
-    const key = books.map((b) => b.id + b.title).join(); if (key === sheetKey) return false; sheetKey = key;
+    const key = books.map((b) => b.id + b.title + (b.cover ? b.cover[0] : '')).join(); if (key === sheetKey) return false; sheetKey = key;
     for (const t of titles.values()) { t.cover.dispose(); t.pages.dispose(); t.ink.dispose(); } titles = new Map();
     const list = books.map((b) => ({ b, D: design(b) })).sort((a, z) => z.D.h - a.D.h); let x = 2, y = 2, row = 0;
     for (const q of list) { const w = Math.ceil(q.D.t * K), h = Math.ceil(q.D.h * K); if (x + w + 4 > AW) { x = 2; y += row + 6; row = 0; } q.r = [x, y, w, h]; x += w + 6; row = Math.max(row, h); }
