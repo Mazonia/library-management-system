@@ -1,71 +1,112 @@
 # Bibliotheca
 
-A library management system in PHP and MySQL. Librarians manage books, members and borrowings from an admin area; members search the catalogue. A browser demo shows the interface without a server.
+A library management system in PHP and MySQL, with a browser demo where the catalogue is a bookcase you can take books from.
 
 [Open the browser demo](https://mazonia.github.io/library-management-system/)
 
-![Bibliotheca browser demo](.github/readme/screenshot.webp)
+![The demo's bookcase, with cards standing where books are out on loan](.github/readme/screenshot.webp)
 
-## What it does
+## The browser demo
 
-- Catalogue of books with author, year, genre, ISBN and available copies.
-- Members (students and staff), borrowings with due dates, return dates and overdue fees, reservations and reviews.
-- Admin pages to add, edit and remove books and members and to record borrowings and returns.
-- A member search page and a small JSON API (`api/books.php`) for searching and, for admins, adding books.
-- Example SQL queries in the schema file, such as listing overdue books.
+The demo needs no server. It holds 74 real titles and keeps your changes in your own browser.
 
-The browser demo (`index.html`) works on its own with sample data. It does not need PHP or a database.
+- The books stand in class order. A spine is as thick as the book's page count makes it, and every copy has its own.
+- Choose a book to take it off the shelf and open it at the date slip. Borrowing stamps the due date, and a dated card stays in the gap.
+- "My loans" shows what you have out, with renewals, returns and reservations.
+- The desk is the librarian's side: loans and late fees, books, and members.
+- Every title is also in a plain list, which works with a keyboard, a screen reader or scripts switched off.
 
-## Run it with PHP and MySQL
+![An open book with a newly stamped due date](.github/readme/date-slip.webp)
 
-Requirements: PHP 8.0 or newer with the mysqli extension, and MySQL or MariaDB.
+## The PHP app
 
-1. Create the database and sample data.
+![The loans page of the desk](.github/readme/desk.webp)
+
+- A public catalogue with search and subjects. It shows which copies are in and when the next one is due.
+- A desk behind a password: lend by member number and ISBN (a barcode scanner works), bring back, renew, reserve.
+- Add, edit and remove books and members. ISBN check digits are verified.
+- A small JSON API (`api/books.php`) to search and, when signed in, to add books.
+
+The database also has a table for reviews. No page uses it yet.
+
+### House rules
+
+The app and the demo follow the same rules. They are at the top of `lending.php` and `web/src/store.js`.
+
+| Rule | Value |
+| --- | --- |
+| Loan | 14 days |
+| Renewal | Once, for 14 more days, unless the book is overdue or someone is waiting |
+| Late fee | GHS 0.50 a day, up to GHS 20 |
+| Books at a time | 5 for students, 10 for staff |
+| Reservations | First come, first served. A returned copy is held for the first in line |
+
+A member with an overdue book has to bring it back before borrowing another.
+
+### Run it
+
+You need PHP 8.1 or newer with the mysqli and mbstring extensions, and MySQL 8 or MariaDB.
+
+1. Create the database and its sample data.
 
    ```bash
    mysql -u root -p < "db of library.sql"
    ```
 
-2. Create a database user with rights on `library_system` only. Do not use `root` for the app.
+   If you have tables from an older version of this project, back them up and run `upgrade.sql` instead.
 
-3. Set the connection and the admin password hash as environment variables. No secret is stored in the code.
+2. Create a database user for the app. It only needs to read and write rows. Do not use `root`.
+
+   ```sql
+   CREATE USER 'library_app'@'localhost' IDENTIFIED BY 'a-long-password';
+   GRANT SELECT, INSERT, UPDATE, DELETE ON library_system.* TO 'library_app'@'localhost';
+   ```
+
+3. Set the connection and the desk password as environment variables. No secret is stored in the code.
 
    ```bash
    export DB_HOST=localhost DB_USER=library_app DB_PASS='a-long-password' DB_NAME=library_system
-   export ADMIN_PASSWORD_HASH="$(php -r "echo password_hash('your-admin-password', PASSWORD_DEFAULT);")"
+   export ADMIN_PASSWORD_HASH="$(php -r "echo password_hash('your-desk-password', PASSWORD_DEFAULT);")"
    ```
 
-   The admin pages stay locked until `ADMIN_PASSWORD_HASH` is set.
+   The desk stays closed until `ADMIN_PASSWORD_HASH` is set.
 
-4. Start the server and sign in at http://localhost:8000/admin/login.php.
+4. Start it, then open http://localhost:8000/user/search_books.php. The desk is at http://localhost:8000/admin/login.php.
 
    ```bash
    php -S localhost:8000
    ```
 
-   For anything beyond local use, serve it with Apache or Nginx over HTTPS.
+   That server is for your own computer only. For anything else use Apache or Nginx over HTTPS, and read [SECURITY.md](SECURITY.md) first.
 
-## Security
+## Work on the demo
 
-- Every query uses prepared statements.
-- Output is escaped for HTML.
-- Admin actions need a signed-in session and a CSRF token.
-- Session cookies are HttpOnly and SameSite=Strict, and Secure over HTTPS.
-- Pages send a Content-Security-Policy, `nosniff` and frame blocking headers.
+```bash
+cd web
+npm ci
+npm test
+npm run build
+```
 
-See [SECURITY.md](SECURITY.md) to report a problem.
+The build writes `index.html` and `assets/app.*`. The source is in `web/src/`.
 
 ## Project layout
 
 ```
-admin/                 Admin sign-in and management pages
-user/                  Member pages and catalogue search
+admin/                 The desk: sign-in, loans, books, members
+user/                  Public catalogue
 api/books.php          JSON search and add-book endpoint
-db.php                 Connection, session, security headers and helpers
-db of library.sql      Schema, sample data and example queries
-index.html, css/, js/  Browser demo
+db.php                 Connection, session, security headers, input checks
+lending.php            House rules, lending, returns, renewals, reservations
+layout.php             Page frame and form fields
+css/, js/              Styles and script of the PHP pages
+db of library.sql      Schema and sample data
+upgrade.sql            Changes for a database made with the older schema
+example queries.sql    Queries to try
+index.html, assets/    Browser demo (built)
+web/                   Source of the demo
 ```
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The typeface, textures and book facts have their own terms, listed in [assets/CREDITS.md](assets/CREDITS.md).
