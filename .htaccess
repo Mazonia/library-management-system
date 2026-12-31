@@ -1,0 +1,7 @@
+# Files that belong to the project and not to visitors.
+<FilesMatch "\.(sql|md|xml)$">
+    Require all denied
+</FilesMatch>
+<IfModule mod_alias.c>
+    RedirectMatch 404 "/(\.git|\.github|web)(/|$)"
+</IfModule>

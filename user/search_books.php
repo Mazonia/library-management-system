@@ -1,47 +1,59 @@
 <?php
 require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../lending.php';
+require_once __DIR__ . '/../layout.php';
 
-$search = isset($_GET['search']) && is_string($_GET['search']) ? mb_substr(trim($_GET['search']), 0, 100) : '';
-$like = '%' . addcslashes($search, '%_\\') . '%';
-$stmt = $conn->prepare('SELECT Title, Author, Genre, AvailableCopies FROM Books WHERE Title LIKE ? OR Author LIKE ? OR Genre LIKE ? ORDER BY Title LIMIT 200');
-$stmt->bind_param('sss', $like, $like, $like);
-$stmt->execute();
-$result = $stmt->get_result();
+$q = query('search');
+$subject = query('subject');
+$like = like($q);
+$args = [$like, $like, $like];
+$where = '(k.Title LIKE ? OR k.Author LIKE ? OR k.Genre LIKE ?)';
+if ($subject !== '') {
+    $where .= ' AND k.Genre = ?';
+    $args[] = $subject;
+}
+$books = rows($conn, "SELECT k.Title, k.Author, k.Genre, k.PublicationYear, k.AvailableCopies,
+        (SELECT COUNT(*) FROM Reservations r WHERE r.BookID = k.BookID) AS Waiting,
+        (SELECT MIN(b.DueDate) FROM Borrowings b WHERE b.BookID = k.BookID AND b.ReturnDate IS NULL) AS NextDue
+   FROM Books k WHERE $where ORDER BY k.Title LIMIT 200", $args);
+$subjects = rows($conn, "SELECT Genre, COUNT(*) AS n FROM Books WHERE Genre <> '' GROUP BY Genre ORDER BY Genre LIMIT 30");
+
+/** What a visitor needs to know about the copies: [text, class]. */
+function copies(array $b): array
+{
+    $free = $b['AvailableCopies'] - $b['Waiting'];
+    return match (true) {
+        $free > 0 => [$free . ' on the shelf', 'in'],
+        $b['AvailableCopies'] > 0 => ['Held for a member', 'none'],
+        $b['NextDue'] !== null => [$b['NextDue'] < date('Y-m-d') ? 'Out, overdue' : 'Due back ' . day($b['NextDue']), 'gone'],
+        default => ['Not on the shelf', 'none'],
+    };
+}
+
+page_top('Catalogue', 'catalogue');
+$n = count($books);
+page_head('Catalogue', $n === 200 ? 'The first 200 titles. Search to find the rest.' : $n . ($n === 1 ? ' title' : ' titles'));
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Search books | Library Portal</title>
-    <link rel="stylesheet" href="../css/style.css">
-</head>
-<body>
-    <header class="app-header">
-        <h1>Search books</h1>
-        <nav><a href="index.php" class="btn btn-secondary">Home</a></nav>
-    </header>
-    <main class="container">
-        <div class="card">
-            <form method="GET" action="">
-                <input type="search" name="search" class="form-control" maxlength="100" value="<?= h($search) ?>" placeholder="Search by title, author or genre">
-                <button type="submit" class="btn btn-primary">Search</button>
-            </form>
-        </div>
-        <div class="card" style="margin-top: 2rem;">
-            <?php if ($result->num_rows > 0): ?>
-            <table>
-                <thead><tr><th>Title</th><th>Author</th><th>Genre</th><th>Available</th></tr></thead>
-                <tbody>
-                <?php while ($row = $result->fetch_assoc()): ?>
-                    <tr><td><?= h($row['Title']) ?></td><td><?= h($row['Author']) ?></td><td><?= h($row['Genre']) ?></td><td><?= (int)$row['AvailableCopies'] ?></td></tr>
-                <?php endwhile; ?>
-                </tbody>
-            </table>
-            <?php else: ?>
-                <p>No books match that search.</p>
-            <?php endif; ?>
-        </div>
-    </main>
-</body>
-</html>
+<form method="get" class="find" role="search">
+    <label class="sr" for="q">Search the catalogue</label>
+    <input id="q" type="search" name="search" maxlength="100" value="<?= h($q) ?>" placeholder="Title, author or subject"><button class="btn go">Find</button>
+</form>
+<nav class="subjects" aria-label="Subject">
+    <a href="search_books.php"<?= $subject === '' ? ' aria-current="true"' : '' ?>>All</a>
+    <?php foreach ($subjects as $s): ?>
+    <a href="?<?= h(http_build_query(['subject' => $s['Genre']])) ?>"<?= $subject === $s['Genre'] ? ' aria-current="true"' : '' ?>><?= h($s['Genre']) ?> <span><?= (int)$s['n'] ?></span></a>
+    <?php endforeach; ?>
+</nav>
+<?php if ($books): ?>
+<table class="stack">
+    <thead><tr><th scope="col">Title</th><th scope="col">Author</th><th scope="col">Subject</th><th scope="col" class="num">Published</th><th scope="col">Copies</th></tr></thead>
+    <tbody>
+    <?php foreach ($books as $b): [$text, $class] = copies($b); ?>
+        <tr><th scope="row"><?= h($b['Title']) ?></th><td><?= h($b['Author']) ?></td><td class="wide"><?= h($b['Genre']) ?></td><td class="num wide"><?= (int)$b['PublicationYear'] ?></td><td class="<?= $class ?>"><?= h($text) ?></td></tr>
+    <?php endforeach; ?>
+    </tbody>
+</table>
+<?php else: ?>
+<p class="none">No book matches that. <a href="search_books.php">See all books</a></p>
+<?php endif;
+page_end();

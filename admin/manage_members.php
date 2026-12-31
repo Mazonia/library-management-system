@@ -1,87 +1,74 @@
 <?php
 define('ADMIN_ONLY', true);
 require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../lending.php';
+require_once __DIR__ . '/../layout.php';
 
-$message = '';
-$msgType = 'success';
-
+$error = '';
+$typed = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     if (isset($_POST['add_member'])) {
-        $name = field('name');
-        $grade = field('grade_class', 50);
-        $contact = field('contact_info');
-        $type = member_type(field('member_type', 10));
-        if ($name === '' || $contact === '') {
-            $message = 'Name and contact details are required.';
-            $msgType = 'danger';
+        $typed = ['Name' => field('name'), 'GradeClass' => field('grade_class', 50), 'ContactInfo' => field('contact_info'), 'MemberType' => member_type(field('member_type', 10))];
+        if ($typed['Name'] === '' || $typed['ContactInfo'] === '') {
+            $error = 'Enter a name and contact details.';
         } else {
-            $stmt = $conn->prepare('INSERT INTO Members (Name, GradeClass, ContactInfo, MemberType) VALUES (?, ?, ?, ?)');
-            $stmt->bind_param('ssss', $name, $grade, $contact, $type);
-            $stmt->execute();
-            $message = 'Member added.';
+            rows($conn, 'INSERT INTO Members (Name, GradeClass, ContactInfo, MemberType) VALUES (?, ?, ?, ?)', array_values($typed));
+            done($typed['Name'] . ' added. Their member number is ' . $conn->insert_id . '.', 'manage_members.php');
         }
     } elseif (isset($_POST['delete'])) {
-        $id = int_field('delete', 1);
-        $stmt = $conn->prepare('DELETE FROM Members WHERE MemberID = ?');
-        $stmt->bind_param('i', $id);
         try {
-            $stmt->execute();
-            $message = 'Member deleted.';
+            rows($conn, 'DELETE FROM Members WHERE MemberID = ?', [int_field('delete')]);
+            done('Member removed.', 'manage_members.php');
         } catch (mysqli_sql_exception $e) {
-            $message = 'This member still has borrowings on record, so they cannot be deleted.';
-            $msgType = 'danger';
+            if ($e->getCode() !== 1451) {
+                throw $e;
+            }
+            $error = 'This member has loans, reservations or reviews on record, so they cannot be removed.';
         }
     }
 }
 
-$result = $conn->query('SELECT * FROM Members ORDER BY MemberID DESC');
-$pageTitle = 'Members';
-include __DIR__ . '/_header.php';
+$q = query('q');
+$like = like($q);
+$members = rows($conn, 'SELECT m.*, (SELECT COUNT(*) FROM Borrowings b WHERE b.MemberID = m.MemberID AND b.ReturnDate IS NULL) AS OutNow
+   FROM Members m WHERE m.Name LIKE ? OR m.GradeClass LIKE ? OR m.ContactInfo LIKE ? ORDER BY m.Name LIMIT 200', [$like, $like, $like]);
+$total = (int)$conn->query('SELECT COUNT(*) FROM Members')->fetch_row()[0];
+
+page_top('Members', 'Members');
+page_head('Members', number_format($total) . ($total === 1 ? ' member' : ' members'), $error);
 ?>
-    <main class="container">
-        <?php if ($message): ?><div class="alert alert-<?= h($msgType) ?>"><?= h($message) ?></div><?php endif; ?>
-        <div class="card">
-            <h2>Add a member</h2>
-            <form method="POST" action="" class="form-grid">
-                <?= csrf_field() ?>
-                <div class="form-group"><label>Name</label><input type="text" name="name" class="form-control" maxlength="255" required></div>
-                <div class="form-group"><label>Grade or class</label><input type="text" name="grade_class" class="form-control" maxlength="50" placeholder="Leave empty for staff"></div>
-                <div class="form-group"><label>Contact details</label><input type="text" name="contact_info" class="form-control" maxlength="255" required></div>
-                <div class="form-group"><label>Member type</label>
-                    <select name="member_type" class="form-control"><option value="Student">Student</option><option value="Staff">Staff</option></select>
-                </div>
-                <button type="submit" name="add_member" value="1" class="btn btn-primary" style="grid-column: 1 / -1;">Add member</button>
-            </form>
-        </div>
-        <div class="card" style="margin-top: 2rem;">
-            <h2>All members</h2>
-            <?php if ($result->num_rows > 0): ?>
-            <table>
-                <thead><tr><th>ID</th><th>Name</th><th>Grade or class</th><th>Contact</th><th>Type</th><th>Actions</th></tr></thead>
-                <tbody>
-                <?php while ($row = $result->fetch_assoc()): ?>
-                    <tr>
-                        <td><?= (int)$row['MemberID'] ?></td>
-                        <td><?= h($row['Name']) ?></td>
-                        <td><?= h($row['GradeClass']) ?></td>
-                        <td><?= h($row['ContactInfo']) ?></td>
-                        <td><?= h($row['MemberType']) ?></td>
-                        <td>
-                            <a href="edit_member.php?id=<?= (int)$row['MemberID'] ?>" class="btn btn-sm btn-primary">Edit</a>
-                            <form method="POST" action="" style="display:inline" onsubmit="return confirm('Delete this member?')">
-                                <?= csrf_field() ?>
-                                <button type="submit" name="delete" value="<?= (int)$row['MemberID'] ?>" class="btn btn-sm btn-danger">Delete</button>
-                            </form>
-                        </td>
-                    </tr>
-                <?php endwhile; ?>
-                </tbody>
-            </table>
-            <?php else: ?>
-                <p>No members yet.</p>
-            <?php endif; ?>
-        </div>
-    </main>
-</body>
-</html>
+<div class="cols">
+    <div>
+        <a class="btn jump" href="#add">Add a member</a>
+        <form method="get" class="find" role="search">
+            <label class="sr" for="q">Find a member</label>
+            <input id="q" type="search" name="q" maxlength="100" value="<?= h($q) ?>" placeholder="Name, class or contact"><button class="btn">Find</button>
+        </form>
+        <?php if ($members): ?>
+        <table class="stack">
+            <thead><tr><th scope="col">Name</th><th scope="col" class="num">Number</th><th scope="col">Type</th><th scope="col">Contact</th><th scope="col" class="num">Books out</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+            <tbody>
+            <?php foreach ($members as $m): ?>
+                <tr>
+                    <th scope="row"><?= h($m['Name']) ?></th>
+                    <td class="num wide"><?= (int)$m['MemberID'] ?></td>
+                    <td><?= h($m['MemberType'] . ($m['GradeClass'] ? ', ' . $m['GradeClass'] : '')) ?></td>
+                    <td><?= h($m['ContactInfo']) ?></td>
+                    <td class="num wide"><?= (int)$m['OutNow'] ?></td>
+                    <td class="act"><a class="btn small" href="edit_member.php?id=<?= (int)$m['MemberID'] ?>">Edit</a><?php row_button('delete', (int)$m['MemberID'], 'Remove', 'Remove ' . $m['Name'] . '?'); ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php if (count($members) === 200): ?><p class="none">These are the first 200. Search to find the rest.</p><?php endif; ?>
+        <?php else: ?><p class="none">No member matches that.</p><?php endif; ?>
+    </div>
+    <form method="post" action="manage_members.php" class="form" id="add">
+        <h2>Add a member</h2>
+        <?= csrf_field() ?>
+        <?php member_fields($typed) ?>
+        <button class="btn go" name="add_member" value="1">Add</button>
+    </form>
+</div>
+<?php page_end();

@@ -9,15 +9,21 @@
  *                                        made with: php -r "echo password_hash('your-password', PASSWORD_DEFAULT);"
  */
 
+$https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+header_remove('X-Powered-By');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
 header('X-Frame-Options: DENY');
+if ($https) {
+    header('Strict-Transport-Security: max-age=31536000');
+}
 
 if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.use_strict_mode', '1');
     session_set_cookie_params([
         'httponly' => true,
-        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'secure' => $https,
         'samesite' => 'Strict',
         'path' => '/',
     ]);
@@ -81,13 +87,79 @@ function int_field(string $name, int $min = 0, int $max = 1000000): int
     return $v === false ? $min : max($min, min($max, $v));
 }
 
+/** Read a search term from the address. */
+function query(string $name, int $max = 100): string
+{
+    $v = $_GET[$name] ?? '';
+    return is_string($v) ? mb_substr(trim($v), 0, $max) : '';
+}
+
+/** Turn a search term into a LIKE pattern with its own wildcards made harmless. */
+function like(string $v): string
+{
+    return '%' . addcslashes($v, '%_\\') . '%';
+}
+
 function member_type(string $v): string
 {
     return in_array($v, ['Student', 'Staff'], true) ? $v : 'Student';
 }
 
-// Admin pages check the session before touching the database.
+/** True when the check digit of an ISBN-10 or ISBN-13 (digits only) adds up. */
+function isbn_ok(string $d): bool
+{
+    $sum = 0;
+    if (preg_match('/^\d{13}$/D', $d)) {
+        for ($i = 0; $i < 13; $i++) {
+            $sum += (int)$d[$i] * ($i % 2 ? 3 : 1);
+        }
+        return $sum % 10 === 0;
+    }
+    if (preg_match('/^\d{9}[\dX]$/D', $d)) {
+        for ($i = 0; $i < 10; $i++) {
+            $sum += ($d[$i] === 'X' ? 10 : (int)$d[$i]) * (10 - $i);
+        }
+        return $sum % 11 === 0;
+    }
+    return false;
+}
+
+/** Check the fields of a book from a form or the API. Returns [book, error]; error is null when it is fine. */
+function check_book(array $in): array
+{
+    $text = fn(string $k, int $max): string => is_scalar($in[$k] ?? null) ? mb_substr(trim((string)$in[$k]), 0, $max) : '';
+    $book = [
+        'Title' => $text('title', 255),
+        'Author' => $text('author', 255),
+        'PublicationYear' => filter_var($text('publication_year', 6), FILTER_VALIDATE_INT),
+        'Genre' => $text('genre', 100),
+        'ISBN' => strtoupper(preg_replace('/[\s-]/', '', $text('isbn', 20)) ?? ''),
+        'AvailableCopies' => filter_var($text('available_copies', 6), FILTER_VALIDATE_INT),
+    ];
+    $error = null;
+    if ($book['Title'] === '' || $book['Author'] === '') {
+        $error = 'Enter a title and an author.';
+    } elseif ($book['PublicationYear'] === false || $book['PublicationYear'] < 1 || $book['PublicationYear'] > (int)date('Y') + 1) {
+        $error = 'Enter the year it was published.';
+    } elseif (!isbn_ok($book['ISBN'])) {
+        $error = 'That ISBN does not add up. Check the digits.';
+    } elseif ($book['AvailableCopies'] === false || $book['AvailableCopies'] < 0 || $book['AvailableCopies'] > 10000) {
+        $error = 'Copies on the shelf must be from 0 to 10,000.';
+    }
+    return [$book, $error];
+}
+
+/** Keep a message for the next page, then go there, so that reloading does not send a form twice. */
+function done(string $message, string $to): never
+{
+    $_SESSION['flash'] = $message;
+    header('Location: ' . $to, true, 303);
+    exit;
+}
+
+// Admin pages check the session before touching the database, and are never kept in a cache.
 if (defined('ADMIN_ONLY')) {
+    header('Cache-Control: no-store');
     require_admin();
 }
 

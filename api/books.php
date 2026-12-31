@@ -1,54 +1,40 @@
 <?php
-header('Content-Type: application/json');
 require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../lending.php';
+header('Content-Type: application/json; charset=utf-8');
 
-$method = $_SERVER['REQUEST_METHOD'];
+function reply(int $code, array $body): never
+{
+    http_response_code($code);
+    exit(json_encode($body, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+}
 
 try {
+    $method = $_SERVER['REQUEST_METHOD'];
     if ($method === 'GET') {
-        $q = isset($_GET['q']) && is_string($_GET['q']) ? mb_substr(trim($_GET['q']), 0, 100) : '';
-        $search = '%' . addcslashes($q, '%_\\') . '%';
-        $stmt = $conn->prepare("SELECT BookID, Title, Author, PublicationYear, Genre, ISBN, AvailableCopies FROM Books WHERE Title LIKE ? OR Author LIKE ? OR Genre LIKE ? ORDER BY BookID DESC LIMIT 200");
-        $stmt->bind_param("sss", $search, $search, $search);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        $books = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
-        echo json_encode(["status" => "success", "data" => $books]);
-    } elseif ($method === 'POST') {
-        // Adding books is an admin action: signed-in session plus the session's CSRF token in X-CSRF-Token.
-        if (!is_admin()) {
-            http_response_code(401);
-            echo json_encode(["status" => "error", "message" => "Sign in as an admin first."]);
-            exit;
-        }
-        csrf_check();
-        $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
-        $title = mb_substr(trim((string)($input['title'] ?? '')), 0, 255);
-        $author = mb_substr(trim((string)($input['author'] ?? '')), 0, 255);
-        $publication_year = (int)($input['publication_year'] ?? date('Y'));
-        $genre = mb_substr(trim((string)($input['genre'] ?? 'General')), 0, 100);
-        $isbn = mb_substr(trim((string)($input['isbn'] ?? '')), 0, 20);
-        $available_copies = max(0, min(100000, (int)($input['available_copies'] ?? 1)));
-
-        if (empty($title) || empty($author) || empty($isbn)) {
-            echo json_encode(["status" => "error", "message" => "Title, Author, and ISBN are required."]);
-            exit;
-        }
-
-        $stmt = $conn->prepare("INSERT INTO Books (Title, Author, PublicationYear, Genre, ISBN, AvailableCopies) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssissi", $title, $author, $publication_year, $genre, $isbn, $available_copies);
-        if ($stmt->execute()) {
-            echo json_encode(["status" => "success", "message" => "Book created successfully.", "id" => $stmt->insert_id]);
-        } else {
-            http_response_code(500);
-            echo json_encode(["status" => "error", "message" => "The book could not be saved."]);
-        }
-    } else {
-        http_response_code(405);
-        echo json_encode(["status" => "error", "message" => "Method not allowed."]);
+        $like = like(query('q'));
+        reply(200, ['status' => 'success', 'data' => rows($conn, 'SELECT BookID, Title, Author, PublicationYear, Genre, ISBN, AvailableCopies FROM Books WHERE Title LIKE ? OR Author LIKE ? OR Genre LIKE ? ORDER BY BookID DESC LIMIT 200', [$like, $like, $like])]);
     }
-} catch (Exception $e) {
+    if ($method !== 'POST') {
+        header('Allow: GET, POST');
+        reply(405, ['status' => 'error', 'message' => 'Method not allowed.']);
+    }
+    // Adding books is for the desk: a signed-in session plus the session's CSRF token in X-CSRF-Token.
+    if (!is_admin()) {
+        reply(401, ['status' => 'error', 'message' => 'Sign in at the desk first.']);
+    }
+    csrf_check();
+    $input = json_decode((string)file_get_contents('php://input', false, null, 0, 20000), true);
+    [$book, $error] = check_book((is_array($input) ? $input : $_POST) + ['available_copies' => 1]);
+    if ($error) {
+        reply(422, ['status' => 'error', 'message' => $error]);
+    }
+    rows($conn, 'INSERT INTO Books (Title, Author, PublicationYear, Genre, ISBN, AvailableCopies) VALUES (?, ?, ?, ?, ?, ?)', array_values($book));
+    reply(201, ['status' => 'success', 'message' => 'Book added.', 'id' => $conn->insert_id]);
+} catch (Throwable $e) {
+    if ($e instanceof mysqli_sql_exception && $e->getCode() === 1062) {
+        reply(409, ['status' => 'error', 'message' => 'A book with that ISBN is already in the catalogue.']);
+    }
     error_log('books API: ' . $e->getMessage());
-    http_response_code(500);
-    echo json_encode(["status" => "error", "message" => "Something went wrong."]);
+    reply(500, ['status' => 'error', 'message' => 'Something went wrong.']);
 }

@@ -1,149 +1,82 @@
 <?php
 define('ADMIN_ONLY', true);
 require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../lending.php';
+require_once __DIR__ . '/../layout.php';
 
-$message = '';
-$msg_type = 'success';
-
+$error = '';
+$typed = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_book'])) {
-    $title = field('title');
-    $author = field('author');
-    $publication_year = int_field('publication_year', 0, (int)date('Y') + 1);
-    $genre = field('genre', 100);
-    $isbn = field('isbn', 20);
-    $available_copies = int_field('available_copies', 0, 100000);
-
-    $stmt = $conn->prepare("INSERT INTO Books (Title, Author, PublicationYear, Genre, ISBN, AvailableCopies) VALUES (?, ?, ?, ?, ?, ?)");
-    if ($stmt) {
-        $stmt->bind_param("ssissi", $title, $author, $publication_year, $genre, $isbn, $available_copies);
-        if ($stmt->execute()) {
-            $message = "New book added successfully.";
-        } else {
-            $message = 'The book could not be added.';
-            $msg_type = 'danger';
+    if (isset($_POST['add_book'])) {
+        [$typed, $bad] = check_book($_POST);
+        $error = $bad ?? '';
+        if ($error === '') {
+            try {
+                rows($conn, 'INSERT INTO Books (Title, Author, PublicationYear, Genre, ISBN, AvailableCopies) VALUES (?, ?, ?, ?, ?, ?)', array_values($typed));
+                done($typed['Title'] . ' added.', 'manage_books.php');
+            } catch (mysqli_sql_exception $e) {
+                if ($e->getCode() !== 1062) {
+                    throw $e;
+                }
+                $error = 'A book with that ISBN is already in the catalogue.';
+            }
         }
-        $stmt->close();
-    }
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete'])) {
-    $bookID = int_field('delete', 1);
-    $stmt = $conn->prepare("DELETE FROM Books WHERE BookID = ?");
-    if ($stmt) {
-        $stmt->bind_param("i", $bookID);
+    } elseif (isset($_POST['delete'])) {
         try {
-            $stmt->execute();
-            $message = "Book deleted successfully.";
+            rows($conn, 'DELETE FROM Books WHERE BookID = ?', [int_field('delete')]);
+            done('Book removed.', 'manage_books.php');
         } catch (mysqli_sql_exception $e) {
-            $message = 'This book still has borrowings on record, so it cannot be deleted.';
-            $msg_type = 'danger';
+            if ($e->getCode() !== 1451) {
+                throw $e;
+            }
+            $error = 'This book has loans, reservations or reviews on record, so it cannot be removed.';
         }
-        $stmt->close();
     }
 }
 
-$result = $conn->query("SELECT * FROM Books ORDER BY BookID DESC");
+$q = query('q');
+$like = like($q);
+$books = rows($conn, 'SELECT k.*, (SELECT COUNT(*) FROM Borrowings b WHERE b.BookID = k.BookID AND b.ReturnDate IS NULL) AS OutNow
+   FROM Books k WHERE k.Title LIKE ? OR k.Author LIKE ? OR k.ISBN LIKE ? ORDER BY k.Title LIMIT 200', [$like, $like, $like]);
+$total = (int)$conn->query('SELECT COUNT(*) FROM Books')->fetch_row()[0];
+$subjects = rows($conn, "SELECT DISTINCT Genre FROM Books WHERE Genre <> '' ORDER BY Genre LIMIT 100");
+
+page_top('Books', 'Books');
+page_head('Books', number_format($total) . ($total === 1 ? ' title' : ' titles') . ' in the catalogue', $error);
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="robots" content="noindex">
-    <title>Manage Books | Library Portal</title>
-    <link rel="stylesheet" href="../css/style.css">
-</head>
-<body>
-    <header class="app-header">
-        <h1>Book catalogue</h1>
-        <nav>
-            <a href="index.php" class="btn btn-secondary">Dashboard</a>
-            <form method="POST" action="logout.php" style="display:inline"><?= csrf_field() ?><button class="btn btn-secondary" type="submit">Sign out</button></form>
-        </nav>
-    </header>
-
-    <main class="container">
-        <?php if ($message): ?>
-            <div class="alert alert-<?= h($msg_type) ?>"><?= htmlspecialchars($message) ?></div>
-        <?php endif; ?>
-
-        <div class="card">
-            <h2>Add New Book</h2>
-            <form method="POST" action="" class="form-grid">
-                <?= csrf_field() ?>
-                <div class="form-group">
-                    <label>Title</label>
-                    <input type="text" name="title" class="form-control" required placeholder="e.g. To Kill a Mockingbird">
-                </div>
-                <div class="form-group">
-                    <label>Author</label>
-                    <input type="text" name="author" class="form-control" required placeholder="e.g. Harper Lee">
-                </div>
-                <div class="form-group">
-                    <label>Publication Year</label>
-                    <input type="number" name="publication_year" class="form-control" required placeholder="e.g. 1960">
-                </div>
-                <div class="form-group">
-                    <label>Genre</label>
-                    <input type="text" name="genre" class="form-control" placeholder="e.g. Fiction">
-                </div>
-                <div class="form-group">
-                    <label>ISBN</label>
-                    <input type="text" name="isbn" class="form-control" required placeholder="9780061120084">
-                </div>
-                <div class="form-group">
-                    <label>Available Copies</label>
-                    <input type="number" name="available_copies" class="form-control" required min="0" value="1">
-                </div>
-                <button type="submit" name="add_book" class="btn btn-primary" style="grid-column: 1 / -1;">+ Add Book to Inventory</button>
-            </form>
-        </div>
-
-        <div class="card" style="margin-top: 2rem;">
-            <h2>Existing Catalog</h2>
-            <?php if ($result && $result->num_rows > 0): ?>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>ID</th>
-                            <th>Title</th>
-                            <th>Author</th>
-                            <th>Year</th>
-                            <th>Genre</th>
-                            <th>ISBN</th>
-                            <th>Copies</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php while ($row = $result->fetch_assoc()): ?>
-                            <tr>
-                                <td><?= (int)$row['BookID'] ?></td>
-                                <td><strong><?= htmlspecialchars($row['Title']) ?></strong></td>
-                                <td><?= htmlspecialchars($row['Author']) ?></td>
-                                <td><?= (int)$row['PublicationYear'] ?></td>
-                                <td><span class="badge"><?= htmlspecialchars($row['Genre'] ?? 'Unassigned') ?></span></td>
-                                <td><code><?= htmlspecialchars($row['ISBN']) ?></code></td>
-                                <td><?= (int)$row['AvailableCopies'] ?></td>
-                                <td>
-                                    <a href="edit_book.php?id=<?= (int)$row['BookID'] ?>" class="btn btn-sm btn-primary">Edit</a>
-                                    <form method="POST" action="" style="display:inline" onsubmit="return confirm('Delete this book?')">
-                                        <?= csrf_field() ?>
-                                        <button type="submit" name="delete" value="<?= (int)$row['BookID'] ?>" class="btn btn-sm btn-danger">Delete</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        <?php endwhile; ?>
-                    </tbody>
-                </table>
-            <?php else: ?>
-                <p>No books currently in the catalog.</p>
-            <?php endif; ?>
-        </div>
-    </main>
-</body>
-</html>
+<div class="cols">
+    <div>
+        <a class="btn jump" href="#add">Add a book</a>
+        <form method="get" class="find" role="search">
+            <label class="sr" for="q">Find a book</label>
+            <input id="q" type="search" name="q" maxlength="100" value="<?= h($q) ?>" placeholder="Title, author or ISBN"><button class="btn">Find</button>
+        </form>
+        <?php if ($books): ?>
+        <table class="stack">
+            <thead><tr><th scope="col">Title</th><th scope="col">Author</th><th scope="col" class="num">Published</th><th scope="col">ISBN</th><th scope="col">Copies</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+            <tbody>
+            <?php foreach ($books as $b): ?>
+                <tr>
+                    <th scope="row"><?= h($b['Title']) ?></th>
+                    <td><?= h($b['Author']) ?></td>
+                    <td class="num wide"><?= (int)$b['PublicationYear'] ?></td>
+                    <td class="wide keep"><?= h($b['ISBN']) ?></td>
+                    <td class="keep"><?= (int)$b['AvailableCopies'] ?> in<?= $b['OutNow'] ? ', ' . (int)$b['OutNow'] . ' out' : '' ?></td>
+                    <td class="act"><a class="btn small" href="edit_book.php?id=<?= (int)$b['BookID'] ?>">Edit</a><?php row_button('delete', (int)$b['BookID'], 'Remove', 'Remove ' . $b['Title'] . ' from the catalogue?'); ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php if (count($books) === 200): ?><p class="none">These are the first 200. Search to find the rest.</p><?php endif; ?>
+        <?php else: ?><p class="none">No book matches that.</p><?php endif; ?>
+    </div>
+    <form method="post" action="manage_books.php" class="form" id="add">
+        <h2>Add a book</h2>
+        <?= csrf_field() ?>
+        <?php book_fields($typed) ?>
+        <datalist id="subjects"><?php foreach ($subjects as $s): ?><option><?= h($s['Genre']) ?></option><?php endforeach; ?></datalist>
+        <button class="btn go" name="add_book" value="1">Add to the catalogue</button>
+    </form>
+</div>
+<?php page_end();
