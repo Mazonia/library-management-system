@@ -1,4 +1,7 @@
 import { callNo, surname } from './store.js';
+import { COVERS } from './facts.js';
+
+const GAIN = { 9780435900434: 1.55, 9780670065707: 1.2, 9780007789955: 1.18, 9780007174485: 1.2 }; // covers that were scanned too dark
 
 // Library buckram, the foil that suits it, and how each title is bound. The same title always looks the same.
 const CLOTH = [['#5b2026', '#dcc48e'], ['#223150', '#e3dcc8'], ['#1f3f33', '#dcc48e'], ['#4b3527', '#dcc48e'], ['#53595d', '#efeadd'], ['#8f7034', '#221a12'], ['#7c2a22', '#efe6d0'], ['#30566f', '#efeadd'], ['#26272a', '#d9c08a'], ['#9a8462', '#2a2018'], ['#255c5c', '#efe6d0'], ['#51435a', '#e6dfd0'], ['#3d4b2c', '#e6dcb8'], ['#a4532c', '#f3e8d2']];
@@ -7,6 +10,7 @@ const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c
 export function design(b) {
   const q = hash(b.title + b.isbn), r = (n, k) => ((q >>> k) % 997) / 997 * n, c = b.dewey[0], [cloth, foil] = CLOTH[q % CLOTH.length];
   const tall = c === '7' ? 244 : c === '8' ? 192 + r(20, 5) : b.pages > 900 ? 240 : 204 + r(30, 5);
+  const c5 = COVERS[b.isbn]; if (c5) { const [id, ar, big, bg, ink, second] = c5; return { cloth: bg, foil: ink, h: tall, d: tall * Math.min(0.84, Math.max(0.58, ar)), t: Math.min(78, 6 + b.pages * 0.064), style: second === ink ? 2 : [2, 4, 2, 5][(q >>> 7) % 4], panel: second, tone: 1, age: 0, real: [id, ar, big, GAIN[b.isbn] || 0] }; }
   return { cloth, foil, h: tall, d: tall * (0.64 + r(0.05, 9)), t: Math.min(78, 6 + b.pages * 0.064), style: (q >>> 7) % 4, panel: PANEL[(q >>> 11) % 4], tone: 0.92 + r(0.16, 3), age: r(1, 12) };
 }
 const F = (w, s) => `${w} ${s}px "Archivo Condensed", "Arial Narrow", sans-serif`;
@@ -24,6 +28,8 @@ export function drawSpine(g, x, y, w, h, b, D, k, ground) {
   g.fillStyle = D.foil;
   if (D.style === 0) for (const yy of [6, 7.6]) { g.fillRect(0, yy * k, w, 0.5 * k); g.fillRect(0, h - yy * k, w, 0.5 * k); }
   if (D.style === 3) { g.fillRect(0, 5.5 * k, w, 1.1 * k); g.fillRect(0, h - 6.5 * k, w, 1.1 * k); }
+  if (D.style === 4) { g.fillStyle = D.panel; g.fillRect(0, h - foot - lab - 5.5 * k, w, h); g.fillStyle = D.foil; }
+  if (D.style === 5) { g.fillStyle = D.panel; g.fillRect(0, 0, w, 6 * k); g.fillStyle = D.foil; }
   const author = surname(b.author), full = end - head;
   let size = Math.min(w * 0.6, 11.5 * k), lines = [b.title];
   const len = (s) => Math.max(...lines.map((t) => wide(g, t, 700, s))) + 5 * k + wide(g, author, 500, s * 0.78);
@@ -39,7 +45,7 @@ export function drawSpine(g, x, y, w, h, b, D, k, ground) {
   g.save(); g.translate(w / 2, 0); g.rotate(Math.PI / 2); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   const cap = 0.35, lead = size * 1.02;
   g.font = F(700, size); g.font = F(D.style === 1 ? 620 : 700, size); lines.forEach((t, i) => g.fillText(t, head, size * cap + (i - (lines.length - 1) / 2) * lead));
-  g.fillStyle = D.foil; g.font = F(500, size * 0.78); g.textAlign = 'right'; g.fillText(author, end, size * 0.78 * cap); g.restore();
+  g.fillStyle = D.foil; g.font = F(D.real ? 600 : 500, size * 0.78); g.textAlign = 'right'; g.fillText(author, end, size * 0.78 * cap); g.restore();
   // class label
   const [num, let3] = callNo(b).split(' '), parts = num.includes('.') ? [num.slice(0, 3), num.slice(3), let3] : [num, let3], lw = Math.min(w - 1.2 * k, 25 * k), lx = (w - lw) / 2, ly = h - foot - lab;
   g.fillStyle = '#f1eee3'; g.beginPath(); g.roundRect(lx, ly, lw, lab, 1 * k); g.fill();

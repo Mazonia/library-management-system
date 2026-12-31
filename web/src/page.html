@@ -19,7 +19,7 @@
 <meta property="og:image" content="https://mazonia.github.io/library-management-system/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="An oak bookcase filled with cloth-bound library books">
+<meta property="og:image:alt" content="An oak bookcase of library books, with five standing face out on top">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Bibliotheca | Take a book off the shelf">
 <meta name="twitter:description" content="A library management demo: a shelf in class order, date slips that get stamped, loans, renewals, reservations and a desk for the librarian.">
@@ -60,26 +60,26 @@
 <main id="main">
 <section data-view="shelves">
   <div class="hold">
-    <div id="stage"><img id="poster" src="assets/shelf.webp" alt="An oak bookcase filled with cloth-bound library books" width="1440" height="844"><canvas tabindex="0" role="application" aria-label="Bookshelf. Use the left and right arrow keys to go along the shelf and Enter to take a book off it. Every title is also in the list below."></canvas><p id="tip" hidden aria-hidden="true"></p></div>
+    <div id="stage"><img id="poster" src="assets/shelf.webp" alt="An oak bookcase of library books, with five standing face out on top" width="1440" height="844"><canvas tabindex="0" role="application" aria-label="Bookshelf. Use the left and right arrow keys to go along the shelf and Enter to take a book off it. Every title is also in the list below."></canvas><p id="tip" hidden aria-hidden="true"></p></div>
     <div id="intro"><h1>Take a book off the shelf</h1><p><span id="count">{{count}}</span> A thick spine is a long book, and a card in a gap says when that copy is due back.</p></div>
     <div class="zoom"><button type="button" id="zout" aria-label="Step back">−</button><button type="button" id="zin" aria-label="Step closer">+</button></div>
     <section id="panel" aria-label="Book" hidden></section>
   </div>
   <div id="classes" role="group" aria-label="Class"></div>
   <div class="wrap" id="titles-list"><h2>Catalogue</h2><p class="sub" id="found">In shelf order</p>
-    <table class="list"><thead><tr><th scope="col">Shelf</th><th scope="col">Title</th><th scope="col">Author</th><th scope="col" class="num yr">Published</th><th scope="col" class="num pg">Pages</th><th scope="col">Copies</th></tr></thead><tbody id="rows">{{rows}}</tbody></table>
+    <table class="list"><thead><tr><th scope="col" class="pic"><span class="sr">Cover</span></th><th scope="col">Shelf</th><th scope="col">Title</th><th scope="col">Author</th><th scope="col" class="num yr">Published</th><th scope="col" class="num pg">Pages</th><th scope="col">Copies</th></tr></thead><tbody id="rows">{{rows}}</tbody></table>
   </div>
 </section>
 
 <section data-view="loans" class="wrap" hidden>
   <div class="head"><div><h1>My loans</h1><p class="sub" id="my-sum"></p></div></div>
-  <div class="mine"><div><ul id="my-loans"></ul><div id="holds-box" hidden><h2>Reserved</h2><ul id="my-holds"></ul></div></div>
+  <div class="mine"><div><ul id="my-loans"></ul><div id="holds-box" hidden><h2>Reserved</h2><ul id="my-holds"></ul></div><div id="past-box" hidden><h2>Borrowed before</h2><table class="stack past"><thead><tr><th scope="col">Book</th><th scope="col">Author</th><th scope="col">Returned</th><th scope="col" class="num">Late fee</th></tr></thead><tbody id="my-past"></tbody></table><button type="button" class="btn small" id="more-past"></button></div></div>
   <aside><label>Member<select id="who"></select></label><p>Loans run for two weeks and can be renewed once, unless someone is waiting. A late book costs <span data-fee></span>. Students can have five books out and staff ten.</p></aside></div>
 </section>
 
 <section data-view="desk" class="wrap" hidden>
   <div class="head"><div><h1>Desk</h1><p class="sub" id="d-sum"></p></div><button type="button" class="btn" id="reset">Reset the sample library</button></div>
-  <div class="tabs" role="group" aria-label="Desk"><button type="button" data-desk="loans">Loans</button><button type="button" data-desk="books">Books</button><button type="button" data-desk="members">Members</button></div>
+  <div class="tabs" role="group" aria-label="Desk"><button type="button" data-desk="loans">Loans</button><button type="button" data-desk="books">Books</button><button type="button" data-desk="members">Members</button><button type="button" data-desk="report">Report</button></div>
   <div data-part="loans" class="cols"><div><h2>Out now</h2><div class="scroll"><table class="stack"><thead><tr><th scope="col">Book</th><th scope="col">Member</th><th scope="col">Due</th><th scope="col" class="num">Late fee</th><th></th></tr></thead><tbody id="d-out"></tbody></table></div>
     <h2 class="gap">Reserved</h2><div class="scroll"><table class="stack"><thead><tr><th scope="col">Book</th><th scope="col">Member</th><th scope="col">State</th><th></th></tr></thead><tbody id="d-holds"></tbody></table></div></div>
     <form id="lend" class="form"><h2>Lend a book</h2><label>Member<select id="l-member"></select></label><label>Title or ISBN<input id="l-book" list="titles" maxlength="140" autocomplete="off"></label><datalist id="titles"></datalist><button class="btn go">Lend for two weeks</button></form></div>
@@ -87,11 +87,12 @@
     <form id="add-book" class="form"><h2>Add a book</h2><label>Title<input name="title" maxlength="140" autocomplete="off"></label><label>Author<input name="author" maxlength="90" autocomplete="off"></label><div class="pair"><label>Class number<input name="dewey" maxlength="8" inputmode="decimal" autocomplete="off" placeholder="823.914"></label><label>Published<input name="year" type="number" min="1" max="2100"></label><label>Pages<input name="pages" type="number" min="8" max="3000"></label><label>Copies<input name="copies" type="number" min="1" max="9" value="1"></label></div><label>ISBN<input name="isbn" maxlength="17" autocomplete="off"></label><button class="btn go">Put it on the shelf</button><p id="book-note"></p></form></div>
   <div data-part="members" class="cols" hidden><div class="scroll"><table class="stack"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Class or department</th><th scope="col" class="num">Books out</th><th></th></tr></thead><tbody id="d-members"></tbody></table></div>
     <form id="add-member" class="form"><h2>Add a member</h2><label>Name<input name="name" maxlength="60" autocomplete="off"></label><label>Type<select name="type"><option>Student</option><option>Staff</option></select></label><label>Class or department<input name="group" maxlength="40" autocomplete="off"></label><button class="btn go">Add</button></form></div>
+  <div data-part="report" hidden><p class="sub" id="r-sum"></p><div class="two"><div><h2>Most borrowed</h2><table class="bars"><thead class="sr"><tr><th scope="col">Book</th><td></td><th scope="col">Loans</th></tr></thead><tbody id="r-books"></tbody></table></div><div><h2>Loans by class</h2><table class="bars"><thead class="sr"><tr><th scope="col">Class</th><td></td><th scope="col">Loans</th></tr></thead><tbody id="r-class"></tbody></table><p id="r-idle"></p></div></div></div>
 </section>
 </main>
 <p id="toast" role="status" hidden></p>
 <noscript><p class="wrap">Borrowing and the desk need scripts switched on. The catalogue above is complete.</p></noscript>
-<footer><p>Bibliotheca is a demonstration by <a href="https://github.com/Mazonia">Mazonia</a>. The members and loans are samples, and everything you change stays in this browser. Page counts and dates come from <a href="https://openlibrary.org">Open Library</a>; wood and cloth textures from <a href="https://polyhaven.com">Poly Haven</a>. <a href="https://github.com/Mazonia/library-management-system">Source code</a></p></footer>
+<footer><p>Bibliotheca is a demonstration by <a href="https://github.com/Mazonia">Mazonia</a>. The members and loans are samples, and everything you change stays in this browser. Page counts, dates and pictures of the covers come from <a href="https://openlibrary.org">Open Library</a>, and the covers belong to their publishers. Portraits are from <a href="https://commons.wikimedia.org">Wikimedia Commons</a>, credited beside each one. Textures, the clock and the plant are from <a href="https://polyhaven.com">Poly Haven</a>. <a href="https://github.com/Mazonia/library-management-system">Source code</a></p></footer>
 <script type="module" src="assets/app.js?{{v}}"></script>
 </body>
 </html>
