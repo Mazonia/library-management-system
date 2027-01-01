@@ -76,11 +76,21 @@ export async function createStage(canvas, { base = '', small = false, wall = 0xd
   const printMat = (hex) => { if (!printMats.has(hex)) printMats.set(hex, shade(new THREE.MeshStandardMaterial({ roughness: 0.5, envMapIntensity: 0.55, color: hex }))); return printMats.get(hex); };
   const skin = (D) => (D.real ? printMat(D.cloth) : clothMat(D.cloth));
   // Pictures of the covers come from Open Library while the page is open. One that does not arrive leaves the plain binding in place.
-  const covers = new Map();
+  // Each takes seconds to come, however small, so they are sent for ahead: a book under the pointer at once, the others a few at a time.
+  const pictures = new Map(), covers = new Map();
+  function fetchCover(url, priority = 'high') {
+    if (!pictures.has(url)) pictures.set(url, new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.fetchPriority = priority; i.decoding = 'async'; i.onerror = () => { pictures.delete(url); ok(null); }; i.onload = () => ok(i.naturalWidth < 60 ? null : i); i.src = url; })); return pictures.get(url);
+  }
   function coverOf(D, large) {
     if (!D.real) return Promise.resolve(null); const url = coverUrl(D.real, large); if (covers.has(url)) return covers.get(url);
-    const p = new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.onerror = () => { covers.delete(url); ok(null); }; i.onload = () => { if (i.naturalWidth < 60) return ok(null); const k = Math.min(1, 1100 / i.naturalWidth), c = document.createElement('canvas'); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); const g = c.getContext('2d'); if (D.real[3]) g.filter = `brightness(${D.real[3]})`; g.drawImage(i, 0, 0, c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; t.userData.keep = true; ok(t); }; i.src = url; });
+    const p = fetchCover(url).then(async (i) => { if (!i) { covers.delete(url); return null; } await i.decode().catch(() => {}); const k = Math.min(1, 1100 / i.naturalWidth), c = document.createElement('canvas'); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); const g = c.getContext('2d'); if (D.real[3]) g.filter = `brightness(${D.real[3]})`; g.drawImage(i, 0, 0, c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; t.userData.keep = true; return t; });
     covers.set(url, p); return p;
+  }
+  function expect(key) { const v = vols.get(key); if (v?.D.real) fetchCover(coverUrl(v.D.real, false)); }
+  let ahead = null;
+  async function fetchAhead() { // one book after another, in shelf order; asked again after the catalogue changes, it goes on with what is new
+    const urls = new Set([...titles.values()].filter((t) => t.D.real).map((t) => coverUrl(t.D.real, false))), todo = [...urls].filter((u) => !pictures.has(u)), mine = ahead = {};
+    await Promise.all(Array.from({ length: 6 }, async () => { while (todo.length && ahead === mine) await fetchCover(todo.shift(), 'low'); }));
   }
   // Half a cross-section of the binding: board, joint, rounded back.
   const arc = (t) => Math.min(5.5 * mm, t * 0.17);
@@ -170,7 +180,7 @@ export async function createStage(canvas, { base = '', small = false, wall = 0xd
   function leaves() { const c = document.createElement('canvas'); c.width = 128; c.height = 8; const g = c.getContext('2d'); for (let i = 0; i < 128; i++) { const v = 205 + ((i * 7919) % 43); g.fillStyle = `rgb(${v},${v - 9},${v - 30})`; g.fillRect(i, 0, 1, 8); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
   /* the book in your hands */
-  let picked = null, hot = null, found = null;
+  let picked = null, hot = null, found = null, holds = 0;
   const face = (w, h, tex, col) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), plainLit(new THREE.MeshStandardMaterial({ map: tex || null, color: col || 0xf0eadc, roughness: 0.95 })));
   const SW = 72, SH = 116, SK = 8;
   function hold(v, rows, plate) {
@@ -183,13 +193,14 @@ export async function createStage(canvas, { base = '', small = false, wall = 0xd
     const front = canvasTex(Math.round(bw * 4000), Math.round(h * 4000), (c, W, H) => title(c, W, H, v.book, D)), fr = face(bw - 4 * mm, h - 4 * mm, front); Object.assign(fr.material, { transparent: true, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2 }); fr.rotation.y = Math.PI / 2; fr.position.set(1.35 * mm, h / 2, -bw / 2); hinge.add(fr);
     // the printed cover: most of it on the hinged board, the strip beside the joint on the back
     const strip = face(8 * mm - arc(t), h - 0.6 * mm, null, 0xffffff); strip.rotation.y = Math.PI / 2; strip.position.set(t / 2 + 0.22 * mm, h / 2, -(8 * mm + arc(t)) / 2); strip.visible = false; g.add(strip); strip.material.roughness = 0.38;
+    const print = fr.clone(); print.material = plainLit(fr.material.clone()); print.material.map = null; print.renderOrder = 1; print.visible = false; print.castShadow = print.receiveShadow = false; hinge.add(print);
     const dressed = (tx) => {
-      if (!tx) return; const cut = 8 * mm / d, wrap = (m, W, H, a, b) => { m.geometry.dispose(); m.geometry = new THREE.PlaneGeometry(W, H); const uv = m.geometry.attributes.uv; for (let i = 0; i < 4; i++) uv.setX(i, a + uv.getX(i) * (b - a)); m.material.map = tx; m.material.transparent = false; m.material.color.set(0xffffff); m.material.needsUpdate = true; };
-      wrap(fr, bw - 0.4 * mm, h - 0.6 * mm, cut, 1); fr.material.roughness = strip.material.roughness = 0.5; fr.material.envMapIntensity = strip.material.envMapIntensity = 0.4; wrap(strip, 8 * mm - arc(t), h - 0.6 * mm, arc(t) / d, cut); strip.material.polygonOffset = true; strip.material.polygonOffsetFactor = -2; strip.visible = true; api.changed?.();
+      if (!tx || !g.parent) return; const cut = 8 * mm / d, wrap = (m, W, H, a, b) => { m.geometry.dispose(); m.geometry = new THREE.PlaneGeometry(W, H); const uv = m.geometry.attributes.uv; for (let i = 0; i < 4; i++) uv.setX(i, a + uv.getX(i) * (b - a)); m.material.map = tx; m.material.transparent = true; m.material.color.set(0xffffff); m.material.needsUpdate = true; };
+      wrap(print, bw - 0.4 * mm, h - 0.6 * mm, cut, 1); print.material.roughness = strip.material.roughness = 0.5; print.material.envMapIntensity = strip.material.envMapIntensity = 0.4; wrap(strip, 8 * mm - arc(t), h - 0.6 * mm, arc(t) / d, cut); strip.material.polygonOffset = print.material.polygonOffset = true; strip.material.polygonOffsetFactor = -2; print.material.polygonOffsetFactor = -4; if (!print.visible) { const at = picked?.o.g === g && picked.t > 0.15 ? 0 : 1; print.material.opacity = strip.material.opacity = at; print.visible = strip.visible = true; } api.changed?.();
     };
     coverOf(D, false).then((tx) => { dressed(tx); if (D.real?.[2]) coverOf(D, true).then(dressed); });
     const inside = canvasTex(Math.round(pw * 4000), Math.round(ph * 4000), (c, W, H) => bookplate(c, W, H, plate)), ins = face(bw - 5 * mm, h - 6 * mm, inside); ins.rotation.y = -Math.PI / 2; ins.position.set(-1.35 * mm, h / 2, -bw / 2); ins.receiveShadow = true; hinge.add(ins);
-    scene.add(g); return { g, hinge, slip, rows, sl };
+    scene.add(g); return { g, hinge, slip, rows, sl, print, strip };
   }
   function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData = { g, w, h }; return t; }
   function title(c, W, H, b, D) { c.clearRect(0, 0, W, H); c.fillStyle = D.foil; c.textAlign = 'center'; const words = b.title.split(' '), lines = []; let s = W * 0.125; c.font = `700 ${s}px "Archivo Condensed", sans-serif`; let l = ''; for (const w of words) { const q = l ? `${l} ${w}` : w; if (c.measureText(q).width > W * 0.78 && l) { lines.push(l); l = w; } else l = q; } lines.push(l); const k = Math.min(1, W * 0.84 / Math.max(...lines.map((x) => c.measureText(x).width))); s *= k; c.font = `700 ${s}px "Archivo Condensed", sans-serif`; lines.forEach((x, i) => c.fillText(x, W / 2, H * 0.24 + i * s * 1.12)); c.font = `500 ${W * 0.062}px "Archivo Condensed", sans-serif`; c.fillText(b.author, W / 2, H * 0.24 + lines.length * s * 1.12 + W * 0.05, W * 0.86); }
@@ -233,7 +244,7 @@ export async function createStage(canvas, { base = '', small = false, wall = 0xd
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2), ramp = (t, a, b) => ease(Math.min(1, Math.max(0, (t - a) / (b - a))));
   function pick(key, rows, plate) {
     const v = vols.get(key); if (!v) return; if (picked) { drop(picked); picked = null; }
-    const o = hold(v, rows, plate); picked = { v, o, t: 0, dir: 1, op: 0, wantOpen: false, from: { p: v.g.position.clone(), q: v.g.quaternion.clone() } }; if (v.state === 'out') { picked.from.p.copy(v.home); picked.from.q.identity(); } v.g.visible = false; hot = null; api.dirty = true;
+    const o = hold(v, rows, plate); picked = { v, o, n: ++holds, t: 0, dir: 1, op: 0, wantOpen: false, from: { p: v.g.position.clone(), q: v.g.quaternion.clone() } }; if (v.state === 'out') { picked.from.p.copy(v.home); picked.from.q.identity(); } v.g.visible = false; hot = null; api.dirty = true;
   }
   const drop = (k) => { scene.remove(k.o.g); k.o.g.traverse((m) => { if (m.isMesh) { if (m.material.map && m.material.map !== atlas && m.material.map !== paper.map && m.material.map !== cloth && !m.material.map.userData.keep) m.material.map.dispose(); m.material.dispose(); } }); k.v.g.visible = k.v.state !== 'out'; };
   function putBack(now) { if (!picked) return; aim(picked.v); picked.v.g.position.copy(picked.v.to.p); picked.v.g.rotation.copy(picked.v.to.r); picked.from = { p: picked.v.to.p.clone(), q: new THREE.Quaternion().setFromEuler(picked.v.to.r) }; picked.dir = -1; picked.wantOpen = false; if (picked.v.state === 'out') picked.from.p.z += 0.03; if (now) picked.t = picked.op = 0; api.dirty = true; }
@@ -246,6 +257,7 @@ export async function createStage(canvas, { base = '', small = false, wall = 0xd
     place(); if (picked || press || api.dirty) stirred = true; const kb = still ? 1 : 1 - Math.exp(-dt * 11);
     for (const v of vols.values()) { if (!v.g.visible) continue; const d = v.to.p.distanceTo(v.g.position), a = Math.abs(v.to.r.z - v.g.rotation.z) + Math.abs(v.to.r.y - v.g.rotation.y); if (d > 0.0001 || a > 0.002) { v.g.position.lerp(v.to.p, kb); v.g.rotation.set(0, v.g.rotation.y + (v.to.r.y - v.g.rotation.y) * kb, v.g.rotation.z + (v.to.r.z - v.g.rotation.z) * kb, 'YXZ'); moving = stirred = true; } else if (d || a) { settle(v); stirred = true; } }
     if (picked) {
+      const c = picked.o.print; if (c.visible && c.material.opacity < 1) { c.material.opacity = picked.o.strip.material.opacity = still ? 1 : Math.min(1, c.material.opacity + dt / 0.3); moving = true; }
       const P = picked, goalT = P.dir > 0 ? 1 : 0; if (P.t !== goalT && (P.dir > 0 || P.op < 0.45)) { P.t = still ? goalT : Math.min(1, Math.max(0, P.t + P.dir * dt / (P.dir > 0 ? 1.05 : 0.8))); moving = true; }
       const wo = P.wantOpen && P.t > 0.9 ? 1 : 0; if (P.op !== wo) { P.op = still ? wo : Math.min(1, Math.max(0, P.op + Math.sign(wo - P.op) * dt / (P.dir < 0 ? 0.7 : 1.15))); moving = true; } if (P.dir < 0 && P.t > 0) moving = true;
       const s = ramp(P.t, 0, 1), op = ease(P.op), z = pose(op, P.v.D), lift = Math.sin(Math.PI * Math.min(1, s * 1.15)) * 0.09; P.o.g.position.lerpVectors(P.from.p, z.p, s); P.o.g.position.z += lift * (1 - s); P.o.g.quaternion.slerpQuaternions(P.from.q, z.q, ramp(P.t, 0.1, 1)); P.o.hinge.rotation.y = -op * 2.94;
@@ -265,15 +277,15 @@ export async function createStage(canvas, { base = '', small = false, wall = 0xd
   const refine = createStill(renderer, scene, camera, { lite, sun, sky, small, middle: () => new THREE.Vector3(caseW.value / 2, 0.45, -0.1), reach: () => caseW.value / 2 + 0.3 });
   // shadows are only drawn again when a thing has moved; going along the shelf leaves them as they are
   let stirred = true;
-  function draw() { place(); if (stirred) refine.stir(); refine.frame(at()); api.dirty = false; stirred = false; }
+  function draw() { place(); if (stirred) refine.stir(); refine.frame(at(), picked && picked.dir > 0 ? picked.n : 0); api.dirty = false; stirred = false; }
   function resize() { const r = canvas.parentElement.getBoundingClientRect(); if (!r.width || !r.height) return; const dpr = Math.min(devicePixelRatio || 1, 2); if (r.width === W && r.height === H && renderer.getPixelRatio() === dpr) return; const was = Math.abs(goal.h - full().h) < 0.02 || !W; W = r.width; H = r.height; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); refine.size(); if (was) { home(); Object.assign(view, goal); } else clampGoal(); api.dirty = true; }
   const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
   function hit(px, py) { ray.setFromCamera(v2.set(px / W * 2 - 1, 1 - py / H * 2), camera); if (picked) return ray.intersectObject(picked.o.g, true).length ? 'held' : null; const h = ray.intersectObjects([...shelf.children.filter((g) => g.visible), ...cards.children], true)[0]; return h ? h.object.userData.key : null; }
-  function hover(key) { const v = key ? vols.get(key) : null; if (v === hot) return; const o = hot; hot = v && v.state !== 'out' ? v : null; if (o) aim(o); if (hot) aim(hot); api.dirty = true; }
+  function hover(key) { const v = key ? vols.get(key) : null; if (v === hot) return; const o = hot; hot = v && v.state !== 'out' ? v : null; if (o) aim(o); if (hot) { aim(hot); expect(key); } api.dirty = true; }
   function find(keys) { found = keys ? new Set(keys) : null; for (const v of vols.values()) aim(v); api.dirty = true; }
   const v3 = new THREE.Vector3();
   function head(key) { const v = vols.get(key); if (!v) return null; if (v.state === 'mine') v3.copy(v.g.position).add(new THREE.Vector3(-v.D.h * mm / 2, v.D.t * mm / 2 + 0.004, 0.02)); else v3.copy(v.home).add(new THREE.Vector3(0, v.D.h * mm + 0.004, 0.03)); v3.project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H }; }
   const atHome = () => goal.h > full().h * 0.95 && !picked;
-  const api = { atHome, renderer, scene, camera, view, goal, refine, present: refine.present, setBooks, openBook(on) { if (picked) { picked.wantOpen = on; api.dirty = true; } }, get opened() { return !!picked?.wantOpen; }, setTime, pick, putBack, stampSlip, step, draw, resize, hit, hover, find, fit, home, head, clampGoal, dirty: true, get picked() { return picked; }, get size() { return [W, H]; }, setFree(a, b) { free = { x0: a, x1: b }; }, metresPerPixel: () => view.h / H, order: () => order, vols };
+  const api = { expect, fetchAhead, atHome, renderer, scene, camera, view, goal, refine, present: refine.present, setBooks, openBook(on) { if (picked) { picked.wantOpen = on; api.dirty = true; } }, get opened() { return !!picked?.wantOpen; }, setTime, pick, putBack, stampSlip, step, draw, resize, hit, hover, find, fit, home, head, clampGoal, dirty: true, get picked() { return picked; }, get size() { return [W, H]; }, setFree(a, b) { free = { x0: a, x1: b }; }, metresPerPixel: () => view.h / H, order: () => order, vols };
   return api;
 }

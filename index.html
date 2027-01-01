@@ -10,6 +10,8 @@
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="theme-color" content="#c9d1c7">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://covers.openlibrary.org" crossorigin>
+<link rel="preconnect" href="https://archive.org" crossorigin>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Bibliotheca">
 <meta property="og:locale" content="en_GB">
@@ -54,7 +56,7 @@
 <script>(function(w,d){var b=d.getElementById('boot');if(!b)return;if(w.__booted){b.remove();return}w.__booted=1;var c=b.dataset,t0=performance.now(),p=0,ended=0,ev=0,loaded=d.readyState==='complete',first=true,k='boot:'+c.k;try{first=!sessionStorage.getItem(k);sessionStorage.setItem(k,'1')}catch(e){}var min=first?+c.min||1500:0,cap=+c.cap||12000,nums=b.querySelectorAll('[data-num]'),says=b.querySelectorAll('[data-say]');w.addEventListener('load',function(){loaded=true});if(c.event)w.addEventListener(c.event,function(){ev=1});d.addEventListener('livewire:navigating',function(){b.remove()});function app(){if(c.event)return ev;if(!c.root)return 1;var r=d.querySelector(c.root);return r&&r.childElementCount?1:0}function pics(){var n=0,ok=0,h=w.innerHeight;[].forEach.call(d.images,function(i){if(b.contains(i)||!i.getAttribute('src'))return;var r=i.getBoundingClientRect();if(r.width&&r.top<h&&r.bottom>0){n++;if(i.complete)ok++}});return n?ok/n:1}function draw(){b.style.setProperty('--p',p.toFixed(4));nums.forEach(function(e){var a=e.dataset.num.split(',');e.textContent=(+a[0]+(a[1]-a[0])*p).toFixed(a[2])+(a[3]||'')});says.forEach(function(e){var a=e.dataset.say.split('|'),s=a[p>.96?a.length-1:Math.floor(p*(a.length-1))];if(e.textContent!==s)e.textContent=s})}function end(){if(ended)return;ended=1;p=1;draw();if(!first)b.classList.add('fast');b.classList.add('done');d.dispatchEvent(new Event('boot:done'));setTimeout(function(){b.remove()},first?+c.exit||900:240)}function tick(){var t=performance.now()-t0,dom=d.readyState!=='loading',a=dom&&app(),f=loaded&&(!d.fonts||d.fonts.status==='loaded'),i=a&&loaded?pics():0,all=a&&f&&i===1;if(t>cap||(all&&!first))return end();var g=.12*dom+.33*(a?1:0)+.25*loaded+.15*(f?1:0)+.15*i;g=Math.max(g,.62*(1-Math.exp(-t/2600)));if(!all)g=Math.min(g,.94);g=Math.min(g,t/min);p+=Math.max(0,g-p)*.14;if(all&&t>=min&&p>.985)return end();draw();requestAnimationFrame(tick)}draw();tick()})(window,document);</script>
 <!-- /boot -->
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/app.css?ed0ef14800">
+<link rel="stylesheet" href="assets/app.css?f03ac13ea8">
 <a class="skip" href="#titles-list">Skip to the list of titles</a>
 <header class="top">
   <a class="brand" href="#shelves"><svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><path d="M2 23.500h22" stroke="currentColor" stroke-width="2.400"/><path d="M4 22V5h5v17z" fill="#1b5a43"/><path d="M10 22V2h4.500v20z" fill="#a3241f"/><path d="M15.600 5.500l4.400-1.200 4.200 16.600-4.400 1.100z" fill="#223150"/></svg>Bibliotheca</a>
@@ -109,6 +111,6 @@
 <p id="toast" role="status" hidden></p>
 <noscript><p class="wrap">Borrowing and the admin need scripts switched on. The catalogue above is complete.</p></noscript>
 <footer><p>Bibliotheca is a demonstration by <a href="https://github.com/Mazonia">Mazonia</a>. The members and loans are samples, and everything you change stays in this browser. Page counts, dates and pictures of the covers come from <a href="https://openlibrary.org">Open Library</a>, and the covers belong to their publishers. Portraits are from <a href="https://commons.wikimedia.org">Wikimedia Commons</a>, credited beside each one. Textures, the clock and the plant are from <a href="https://polyhaven.com">Poly Haven</a>. <a href="https://github.com/Mazonia/library-management-system">Source code</a></p></footer>
-<script type="module" src="assets/app.js?ed0ef14800"></script>
+<script type="module" src="assets/app.js?f03ac13ea8"></script>
 </body>
 </html>

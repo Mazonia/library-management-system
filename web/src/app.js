@@ -29,7 +29,9 @@ const author = (b) => { const a = AUTHORS[b.author]; return h('div', { class: 'w
 /* ---------- the shelf ---------- */
 const stageEl = $('#stage'), canvas = $('#stage canvas'), tip = $('#tip'); let stage = null, running = false, last = 0, focusKey = null;
 const volumes = () => sorted().flatMap((b) => Array.from({ length: b.copies }, (_, i) => { const l = store.out(b.id, i + 1); return { key: `${b.id}/${i + 1}`, book: b, copy: i + 1, state: !l ? 'in' : l.member === store.state.me ? 'mine' : 'out', due: l ? `Due ${day(l.due)}` : '', late: !!l && l.due < today() }; }));
-function syncShelf() { if (stage) { stage.setBooks(volumes(), store.state.books); kick(); } }
+// the covers are sent for before they are asked for, except on a very slow line (a far server alone makes a good line count as 3g)
+const roomy = () => !/2g/.test(navigator.connection?.effectiveType || '');
+function syncShelf() { if (stage) { stage.setBooks(volumes(), store.state.books); if (roomy()) stage.fetchAhead(); kick(); } }
 function kick() { if (!running && stage) { running = true; last = performance.now(); requestAnimationFrame(loop); } }
 function loop(t) { const dt = Math.min(0.05, (t - last) / 1000); last = t; const moving = stage.step(dt, still.matches); const busy = moving || stage.dirty; let more = false; if (busy) { stage.draw(); placeTip(); } else more = stage.refine.more(dt);
   stageEl.parentElement.classList.toggle('near', !stage.atHome()); document.body.classList.toggle('near', !stage.atHome()); if ((busy || more) && document.visibilityState === 'visible') requestAnimationFrame(loop); else running = false; }
@@ -46,7 +48,7 @@ function hideTip() { tip.hidden = true; if (stage) { stage.hover(null); kick(); 
 function placeTip() { if (tip.hidden || !stage) return; const p = stage.head(focusKey); if (!p) return; const w = tip.offsetWidth, W = stage.size[0]; tip.style.transform = `translate(${Math.round(Math.min(W - w - 8, Math.max(8, p.x - w / 2)))}px,${Math.round(Math.max(64, p.y - tip.offsetHeight - 8))}px)`; }
 function wire() {
   let d = null; const pts = new Map(); let pinch = 0;
-  canvas.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, e); if (pts.size === 1) d = { x: e.clientX, y: e.clientY, gx: stage.goal.x, gy: stage.goal.y, moved: 0 }; else { d = null; pinch = 0; } });
+  canvas.addEventListener('pointerdown', (e) => { if (!ui.open && e.pointerType !== 'mouse') { const r = canvas.getBoundingClientRect(), k = stage.hit(e.clientX - r.left, e.clientY - r.top); if (k) stage.expect(k); } pts.set(e.pointerId, e); if (pts.size === 1) d = { x: e.clientX, y: e.clientY, gx: stage.goal.x, gy: stage.goal.y, moved: 0 }; else { d = null; pinch = 0; } });
   canvas.addEventListener('pointermove', (e) => {
     if (pts.has(e.pointerId)) pts.set(e.pointerId, e);
     if (pts.size === 2) { const [a, b] = [...pts.values()], q = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) { stage.goal.h *= pinch / q; stage.clampGoal(); kick(); } pinch = q; return; }
@@ -148,7 +150,7 @@ for (const e of document.querySelectorAll('[data-fee]')) e.textContent = `${cash
     if (navigator.connection?.saveData) throw new Error('saving data');
     await Promise.all(['700 40px "Archivo Condensed"', '500 40px "Archivo Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
     const { createStage } = await import('./scene.js'); stage = await createStage(canvas, { base: 'assets/', small: Math.min(innerWidth, innerHeight) < 700 }); window.__stage = stage; stage.changed = () => { stage.dirty = true; kick(); }; const tick = () => { stage.setTime(new Date()); kick(); }; stage.setTime(new Date()); setInterval(tick, 20000);
-    stage.setBooks(volumes(), store.state.books); stage.resize(); await stage.refine.ready().catch(() => {}); wire(); stage.step(0, true); stage.draw(); stageEl.classList.add('ready'); kick();
+    stage.setBooks(volumes(), store.state.books); if (roomy()) stage.fetchAhead(); stage.resize(); await stage.refine.ready().catch(() => {}); wire(); stage.step(0, true); stage.draw(); stageEl.classList.add('ready'); kick();
   } catch (e) { stage = null; stageEl.classList.add('flat'); console.info('Showing a still picture instead of the 3D shelf.', e && e.message); }
   dispatchEvent(new Event('stage:ready'));
 })();
